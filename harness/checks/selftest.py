@@ -24,6 +24,7 @@ TS_CHECK = ROOT / "harness" / "checks" / "check_ts_invariants.mjs"
 ARCH_CHECK = ROOT / "harness" / "checks" / "check_architecture.py"
 HYG_CHECK = ROOT / "harness" / "checks" / "check_comments_and_hygiene.py"
 STACK_CHECK = ROOT / "harness" / "checks" / "check_stack_freshness.py"
+TEST_INT_CHECK = ROOT / "harness" / "checks" / "check_test_integrity.py"
 INT_CHECK = ROOT / "harness" / "checks" / "check_harness_integrity.py"
 
 
@@ -212,6 +213,7 @@ def test_hygiene_rules() -> None:
             "# def old_impl():\n"
             "#     return 123\n"
             "#     x = 456\n"
+            "bad_path = 'C:/Users/alice/secret/data.json'\n"
             "z = 3  # harness-allow: PY-FILE-01 until:2020-01-01 -- expired exception\n"
             "w = 4  # harness-allow: PY-FILE-01 -- missing expiry date\n",
             encoding="utf-8",
@@ -234,6 +236,7 @@ def test_hygiene_rules() -> None:
             "[HYG-CMT-01]",
             "[HYG-SUP-01]",
             "[HYG-DEAD-01]",
+            "[HYG-PATH-01]",
             "[HYG-EXP-01]",
             "[HYG-ANY-01]",
         ):
@@ -290,6 +293,40 @@ def test_stack_freshness_rules() -> None:
         assert res_ok.returncode == 0, f"Expected modern stack dir to pass, got:\n{res_ok.stdout}\n{res_ok.stderr}"
 
 
+def test_test_integrity_rules() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        tests_dir = base / "tests"
+        tests_dir.mkdir()
+        (tests_dir / "test_bad.py").write_text(
+            "import pytest\n\n"
+            "@pytest.mark.skip(reason='broken after refactor')\n"
+            "def test_skipped():\n"
+            "    assert True\n",
+            encoding="utf-8",
+        )
+        (tests_dir / "bad.test.ts").write_text(
+            "it.skip('broken test', () => { expect(true).toBe(true); });\n",
+            encoding="utf-8",
+        )
+        res = _run([sys.executable, str(TEST_INT_CHECK), "--roots", str(tests_dir)])
+        assert res.returncode == 1, f"Expected bad test cheats to fail:\n{res.stdout}\n{res.stderr}"
+        assert "[TEST-CHEAT-01]" in res.stdout, f"Missing TEST-CHEAT-01:\n{res.stdout}"
+        assert "[TEST-CHEAT-02]" in res.stdout, f"Missing TEST-CHEAT-02:\n{res.stdout}"
+
+        good_dir = base / "clean_tests"
+        good_dir.mkdir()
+        (good_dir / "test_good.py").write_text(
+            "import pytest\n\n"
+            "@pytest.mark.skip(reason='Upstream API outage tracked in #104')\n"
+            "def test_external_dep():\n"
+            "    assert 1 + 1 == 2\n",
+            encoding="utf-8",
+        )
+        res_ok = _run([sys.executable, str(TEST_INT_CHECK), "--roots", str(good_dir)])
+        assert res_ok.returncode == 0, f"Expected tracked clean test to pass:\n{res_ok.stdout}\n{res_ok.stderr}"
+
+
 def test_clean_skeletons() -> None:
     py_skel = ROOT / "templates" / "python-skeleton" / "src"
     ts_skel = ROOT / "templates" / "ts-skeleton" / "src"
@@ -314,9 +351,10 @@ def main() -> int:
     test_architecture_rules()
     test_hygiene_rules()
     test_stack_freshness_rules()
+    test_test_integrity_rules()
     test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, skeleton, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, skeleton, and integrity self-tests passed.")
     return 0
 
 

@@ -31,6 +31,8 @@ jobs:
         run: python harness/checks/check_comments_and_hygiene.py
       - name: Check stack freshness (obsolete deps & legacy configs)
         run: python harness/checks/check_stack_freshness.py
+      - name: Check test integrity (anti-skip / anti-tautology)
+        run: python harness/checks/check_test_integrity.py
       - name: Check Python AST invariants
         run: python harness/checks/check_python_invariants.py
       - name: Check TypeScript/JS structural invariants

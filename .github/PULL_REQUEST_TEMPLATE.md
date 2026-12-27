@@ -5,6 +5,12 @@
 - **Principles Applied** *(name + concrete decision changed)*: <!-- e.g., Boundary Discipline: validated raw JSON once in entrypoints/cli.py -->
 - **What Changed**: <!-- 2–3 concise bullets -->
 
+## Zero-Code-Reading Owner Brief (Read This First)
+
+- **Test Integrity Audit**: <!-- `0 existing tests weakened/skipped/deleted` OR list EVERY modified/deleted test & reason -->
+- **Irreversible / Paid / External Side Effects**: <!-- `None` OR exact dry-run preview + rollback plan -->
+- **Single-Source Contracts & Env Sync**: <!-- Contract source + all synced consumers; `.env.example` & lockfile updated (or `N/A`) -->
+
 ## Local AICR Score & Verdict (Stage 2 — Author ≠ Reviewer)
 
 - **AICR Verdict**: `APPROVE` <!-- Must be APPROVE (>=85, 0 P0, 0 P1) before requesting Owner review -->

@@ -43,7 +43,8 @@ src/<app>/
 | `ARCH-LAYER-01` | Upward DAG violations (`contracts < primitives < domain < store < features < entrypoints`) |
 | `ARCH-NAME-01` / `ARCH-SIZE-01` | Junk-drawer filenames (`utils`, `helpers`, `common`, `misc`, `temp`) and >400-line god-files |
 | `HYG-CMT-01` / `HYG-SUP-01` / `HYG-ANY-01` / `HYG-DEAD-01` | Unlinked `TODO`/`HACK`/`workaround` comments, bare `# noqa`/`@ts-ignore`/`eslint-disable`, TS `any`, commented-out code corpses |
-| `HYG-EXP-01` | Missing reason or expired `until:YYYY-MM-DD` on `harness-allow` escape hatches |
+| `HYG-EXP-01` / `HYG-PATH-01` | Expired `until:YYYY-MM-DD` on `harness-allow`; hardcoded personal machine paths (`C:\Users\...`, `/Users/...`, `/home/...`) |
+| `TEST-CHEAT-01` / `TEST-CHEAT-02` | Unlinked skipped/disabled tests (`@pytest.mark.skip`, `it.skip`, `xit`) and tautologies (`assert True`, `expect(true).toBe(true)`) |
 | `STACK-OBS-01` / `STACK-OBS-02` | Obsolete packages (`moment`, `request`, `react-scripts`, `tslint`, `node-sass`, `python-jose`, `nose`, `pycrypto`), legacy `.eslintrc.*`, and removed Python stdlib (`distutils`, `imp`, `optparse`, `pkg_resources`) |
 | `PY-*` / `TS-*` | Non-atomic file writes, nested `pool.connection()`, `shell=True`/`cmd.exe /c`, timeout-less HTTP, naive `datetime.now()`, bare `except`, raw `innerHTML`, unvalidated `JSON.parse as T`, leaked `setInterval`, `console.log` |
 
@@ -117,10 +118,10 @@ Tell your agent:
 ## 4. What's Inside
 
 - **Concise Entry Contracts**: [`AGENTS.md`](AGENTS.md) (≤80 lines), [`CLAUDE.md`](CLAUDE.md) (≤40 lines), [`.cursor/rules/harness.mdc`](.cursor/rules/harness.mdc)
-- **Engineering Decision & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering (No Over-Engineering & No Sloppy Shortcuts), Modern Mainstream Stack Only, and Subagent Delegation/Isolation Rules.
+- **Engineering Decision, Zero-Code-Reading & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering, Modern Mainstream Stack Only, Subagent Delegation/Isolation, Anti-Reward-Hacking Test Integrity, Irreversible/Paid Action Gate, Single-Source Contracts, and Reproducible `.env.example`/Lockfile Discipline.
 - **Physical Git Hooks**: [`.githooks/pre-commit`](.githooks/pre-commit) & [`.githooks/pre-push`](.githooks/pre-push)
 - **Zero-Dependency Mechanical Sensors** ([`harness/checks/`](harness/checks/)):
-  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `selftest.py`
+  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `selftest.py`
 - **Strict Stack Configs** ([`configs/`](configs/)): `ruff.toml` (with `TID251` banned-api remediation), `pyrightconfig.json`, `eslint.config.mjs` (path-isolation `no-restricted-imports`), `tsconfig.strict.json`
 - **Self-Explaining Skeletons** ([`templates/`](templates/)): runnable `python-skeleton/` and `ts-skeleton/` demonstrating every boundary cleanly
 - **Self-Evolving Knowledge Base** ([`.harness/`](.harness/)):

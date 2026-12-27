@@ -75,3 +75,36 @@ Use subagents deliberately to improve quality and protect context—never reckle
    - **Binary completion & proof condition** (what real command/evidence makes it done);
    - **Expected compact return format** (distilled facts with `file:line`, not raw log dumps).
 4. **Trust Curve Before Fan-Out**: Never fan out many parallel coding agents until a single agent's verification loop (`local-gate` + tests/verify skill) is proven reliable—otherwise parallelism only multiplies slop.
+
+---
+
+## 6. Anti-Reward-Hacking & Test Integrity (Owner Reviews Proof, Not Code)
+
+Assume the human owner does NOT read diffs line-by-line and trusts test results at face value:
+1. **Never cheat tests green**: When a test fails, assume the product code is wrong. NEVER weaken assertions, delete failing tests, add unlinked `@pytest.mark.skip` / `it.skip` (`TEST-CHEAT-01`), write tautologies like `assert True` (`TEST-CHEAT-02`), or mock out the buggy core module just to pass CI.
+2. **Mandatory Test-Diff Disclosure**: If an existing test genuinely contradicts a newly approved requirement, you MAY update it, but your final report / PR summary MUST surface a dedicated **Test Integrity Audit** section at the top listing every modified, weakened, skipped, or deleted test and why. Any undisclosed test weakening is a **P0 `BLOCK`** in `/aicr`.
+
+---
+
+## 7. Irreversible, Paid & External Side-Effect Gate
+
+Proceed autonomously on reversible local work (*Never Block on the Human*), but **ALWAYS stop, run `--dry-run` (or list exact blast radius), and ask explicit human confirmation BEFORE**:
+- Destructive database/data operations (`DROP`, `TRUNCATE`, `migrate reset`, deleting/overwriting real user data outside scratch directories);
+- Destructive git operations (`git push --force`, `git reset --hard`, deleting unmerged branches/tags);
+- External communications or side effects (sending emails, Slack/Discord messages, posting public comments/issues/PRs to external repos, deploying to production);
+- Metered/paid bulk compute or API runs (cloud GPU jobs, large LLM batch sweeps, billable cloud provisioning beyond trivial smoke runs).
+
+---
+
+## 8. Single Source of Truth for Contracts (Zero Manual Mirroring)
+
+1. API request/response payloads, status enums, DB/config schemas, and error codes MUST have **one authoritative definition** (in `contracts/`, Pydantic, Zod, OpenAPI, or codegen)—never hand-copied in two places (e.g., backend Python + frontend TypeScript).
+2. Whenever a contract field or enum changes, update and verify **every consumer** (backend, frontend, CLI, fixtures, tests) in the same atomic PR.
+
+---
+
+## 9. Reproducible Environment & Zero Hardcoded Machine Paths
+
+1. **No hardcoded personal paths (`HYG-PATH-01`)**: Never embed OS-specific user paths (`C:\Users\...`, `/Users/...`, `/home/...`) or fixed colliding dev ports in source code. Use relative paths, `Path.home()`, config/env vars, or `tempfile`.
+2. **`.env.example` Sync**: Register every new environment variable in `.env.example` with a safe placeholder and one-line explanation. Never read, print, or commit real `.env` secrets.
+3. **One-Command Reproducibility**: Commit dependency lockfiles (`uv.lock`, `pnpm-lock.yaml`, `package-lock.json`) and provide deterministic dev fixtures so any fresh agent session can boot and verify the app with one command.

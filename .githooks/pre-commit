@@ -23,6 +23,9 @@ echo "==> [pre-commit] Architecture & hard path-isolation boundaries"
 echo "==> [pre-commit] Stack freshness (obsolete deps & legacy configs)"
 "$PY" harness/checks/check_stack_freshness.py
 
+echo "==> [pre-commit] Test integrity (anti-skip / anti-tautology)"
+"$PY" harness/checks/check_test_integrity.py
+
 echo "==> [pre-commit] Python P0 safety invariants"
 "$PY" harness/checks/check_python_invariants.py
 

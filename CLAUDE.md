@@ -13,4 +13,4 @@ Read `AGENTS.md` and `.harness/engineering-workflow.md` first — they are the c
 3. **Subagents**: Offload heavy read-only exploration and Author ≠ Reviewer audits; isolate parallel writers in separate worktrees/files; always pass explicit scope + proof condition.
 4. **Build & Clean**: Route via `/playbook`; restate first (`/understand`); fail-first `/tdd`; `/no-comments` before commit; expiring `harness-allow: <RULE> until:YYYY-MM-DD -- <reason>`.
 5. **Review Proof, Not Code**: Pass `/aicr` (`APPROVE` ≥85, 0 P0/P1) + `local-gate` before pushing narrow PRs; graduate recurring bugs via `/correct`.
-6. Never read/print/commit `.env` or secrets; keep `AGENTS.md` ≤80 lines and `CLAUDE.md` ≤40 lines.
+6. **Zero-Code-Reading Safety**: Never weaken/skip/mock-away failing tests (`TEST-CHEAT-01/02`) and always disclose any test change up front; stop & ask before destructive DB/git/data, external, or bulk paid ops; keep contracts single-source; register new env vars in `.env.example` and ban hardcoded personal paths (`HYG-PATH-01`); never read/print/commit `.env` or secrets; keep `AGENTS.md` ≤80 and `CLAUDE.md` ≤40 lines.

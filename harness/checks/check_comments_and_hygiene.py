@@ -8,6 +8,7 @@ Encodes @poteto's `no-comments` / Comment Sicko + `/correct` rules mechanically:
                `// @ts-expect-error`) lacking a rule code + reason, and ban `@ts-ignore`/`@ts-nocheck`.
   HYG-ANY-01   Ban unsafe TypeScript `any` escapes (`as any`, `: any`, `<any>`).
   HYG-DEAD-01  Ban commented-out code corpses (3+ consecutive commented code lines).
+  HYG-PATH-01  Ban hardcoded personal machine paths (`C:\\Users\\...`, `/Users/...`, `/home/...`).
   HYG-EXP-01   Enforce valid concrete reason and unexpired `until:YYYY-MM-DD` on `harness-allow`.
 """
 from __future__ import annotations
@@ -43,6 +44,9 @@ TS_BARE_EXPECT_ERR_RE = re.compile(r"//\s*@ts-expect-error\b(?!\s+--\s+\S{3,})")
 TS_BARE_ESLINT_RE = re.compile(r"(?://|/\*)\s*eslint-disable(?:-next-line|-line)?\b(?!\s+[a-z0-9@/_-]+\s+--\s+\S{3,})")
 
 TS_ANY_RE = re.compile(r"(?:\bas\s+any\b|:\s*any\b|<any>)")
+HARDCODED_PATH_RE = re.compile(
+    r"""(?:['"][A-Za-z]:[/\\]{1,2}Users[/\\]{1,2}[^'"\s]+|['"]/(?:Users|home)/[A-Za-z0-9._-]+/[^'"\s]+)"""
+)
 
 CODE_CORPSE_RE = re.compile(
     r"^\s*(?:def\s+\w+|class\s+\w+|return\b|import\s+\w+|from\s+[\w.]+\s+import|const\s+\w+|let\s+\w+|var\s+\w+|function\s+\w+|async\s+(?:def|function)|if\s*\(|for\s*\(|await\s+\w+|\w+(?:\.\w+)*\s*=\s*\S+)"
@@ -342,6 +346,19 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
                     "Unsafe TypeScript `any` escape disables type-system guardrails.",
                     "Use `unknown` at external boundaries and parse/narrow into a concrete domain type (see .harness/principles.md).",
                 )
+
+    # 6. HYG-PATH-01: Hardcoded personal machine paths
+    scan_lines = raw_lines if is_py else ts_code_lines
+    for idx, line in enumerate(scan_lines, start=1):
+        if is_py and line.lstrip().startswith("#"):
+            continue
+        if HARDCODED_PATH_RE.search(line):
+            report(
+                idx,
+                "HYG-PATH-01",
+                "Hardcoded personal machine path breaks reproducibility on other machines and CI.",
+                "Use relative paths, `Path.home()` / `os.homedir()`, environment variables (registered in `.env.example`), or `tempfile`.",
+            )
 
     return violations
 

@@ -25,4 +25,8 @@ If pointed at this template from another repository, **bootstrap first** (`scrip
 - **Pre-push gate**: `.\scripts\local-gate.ps1` (Windows) | `./scripts/local-gate.sh` (Unix)
 - **Daily 3 skills**: `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
 - **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `reframe-spec`, `tdd`, `no-comments`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
-- **Hard Ground Rules**: Never read/print/commit `.env` or secrets; never merge on your own unverified verdict.
+- **Hard Ground Rules (Zero-Code-Reading Owner Contract)**:
+  - **No Test Cheating (`TEST-CHEAT-01/02`)**: Never weaken/skip/delete failing tests or mock core logic to pass; highlight any modified test at the top of your summary.
+  - **Irreversible / Paid / External Gate**: ALWAYS `--dry-run` and ask confirmation before destructive DB/data/git ops (`force-push`, `reset --hard`), external messages/deploys, or bulk paid API/GPU runs.
+  - **Single-Source Contracts & Reproducible Env**: Define API/enum/config schemas in one source (`contracts/`); register every new env var in `.env.example`; ban hardcoded machine paths (`HYG-PATH-01`); never read/print/commit `.env` or secrets.
+  - Never merge on your own unverified verdict.
