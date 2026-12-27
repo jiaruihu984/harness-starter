@@ -121,13 +121,13 @@ Tell your agent:
 - **Engineering Decision, Zero-Code-Reading & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering, Modern Mainstream Stack Only, Subagent Delegation/Isolation, Anti-Reward-Hacking Test Integrity, Irreversible/Paid Action Gate, Single-Source Contracts, and Reproducible `.env.example`/Lockfile Discipline.
 - **Physical Git Hooks**: [`.githooks/pre-commit`](.githooks/pre-commit) & [`.githooks/pre-push`](.githooks/pre-push)
 - **Zero-Dependency Mechanical Sensors** ([`harness/checks/`](harness/checks/)):
-  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `selftest.py`
+  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `ratchet.py` (stop-the-bleeding legacy baseline) · `selftest.py`
 - **Strict Stack Configs** ([`configs/`](configs/)): `ruff.toml` (with `TID251` banned-api remediation), `pyrightconfig.json`, `eslint.config.mjs` (path-isolation `no-restricted-imports`), `tsconfig.strict.json`
 - **Self-Explaining Skeletons** ([`templates/`](templates/)): runnable `python-skeleton/` and `ts-skeleton/` demonstrating every boundary cleanly
 - **Self-Evolving Knowledge Base** ([`.harness/`](.harness/)):
-  - `principles.md` (24 steer-by-name principles) · `playbooks/` (6 structured playbooks) · `invariants.md` (Rule ↔ Enforcer ledger) · `boundaries.md` · `pitfalls/01..08` (27 seeded bug classes) · `evolution-log.md` · `templates/` (`decisions.tsv`, `feature-map.md`, `feature-spec.md`, `mr-evidence.md`)
-- **14 Dual-Synced Skills** (`.agents/skills/` & `.claude/skills/`):
-  - `playbook` · `understand` · `reframe-spec` · `new-project` · `tdd` · `no-comments` · `horizontal-sweep` · `no-prose` · `create-verification-skill` · `blast-radius` · `benchmark-checklist` · `aicr` · `correct` · `evolve-rule`
+  - `principles.md` (24 steer-by-name principles) · `playbooks/` (7 structured playbooks incl. `multi-slice.md` Matcha coordinator) · `memory/` (cross-session Markdown memory) · `ratchet-baseline.json` · `invariants.md` · `boundaries.md` · `pitfalls/01..08` · `evolution-log.md` · `templates/`
+- **16 Dual-Synced Skills** (`.agents/skills/` & `.claude/skills/`):
+  - `playbook` · `understand` · `sharpen` · `reframe-spec` · `new-project` · `tdd` · `no-comments` · `weed` · `horizontal-sweep` · `no-prose` · `create-verification-skill` · `blast-radius` · `benchmark-checklist` · `aicr` · `correct` · `evolve-rule`
 
 ---
 

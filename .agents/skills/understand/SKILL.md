@@ -8,6 +8,8 @@ description: Strictly read-only comprehension workflow combining restatement (in
 Do NOT modify tracked product code while running this skill.
 
 ## Four Modes (pick what the question needs)
+0. **Cross-Session Recall (`.harness/memory/`)**:
+   - Check `.harness/memory/project-context.md` first when starting a fresh session on an ongoing project so you honor prior user decisions and local environment quirks without re-asking.
 1. **Restate (`in-your-own-words`)**:
    - Restate the user's goal, observed symptom, and constraints in plain language BEFORE sharing theories or touching code.
    - Surface hidden assumptions or ambiguities immediately while correction costs one message.

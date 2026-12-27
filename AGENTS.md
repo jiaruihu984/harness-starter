@@ -18,13 +18,14 @@ If pointed at this template from another repository, **bootstrap first** (`scrip
 
 ## Progressive Disclosure Map
 - **Workflow & Subagent Rules**: `.harness/engineering-workflow.md` | **24 Steer-by-Name Principles**: `.harness/principles.md`
-- **Task Playbooks (6)**: `.harness/playbooks/` | **Invariants & Boundaries**: `.harness/invariants.md`, `.harness/boundaries.md`
+- **Cross-Session Memory**: `.harness/memory/project-context.md` | **Ratchet Debt Baseline**: `.harness/ratchet-baseline.json`
+- **Task Playbooks (7)**: `.harness/playbooks/` | **Invariants & Boundaries**: `.harness/invariants.md`, `.harness/boundaries.md`
 - **Self-Evolving Pitfalls**: `.harness/pitfalls/01..08`, `.harness/evolution-log.md` | **Strict Configs & Skeletons**: `configs/`, `templates/`
 
 ## Verification & Skills
 - **Pre-push gate**: `.\scripts\local-gate.ps1` (Windows) | `./scripts/local-gate.sh` (Unix)
 - **Daily 3 skills**: `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
-- **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `reframe-spec`, `tdd`, `no-comments`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
+- **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `sharpen`, `reframe-spec`, `tdd`, `no-comments`, `weed`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
 - **Hard Ground Rules (Zero-Code-Reading Owner Contract)**:
   - **No Test Cheating (`TEST-CHEAT-01/02`)**: Never weaken/skip/delete failing tests or mock core logic to pass; highlight any modified test at the top of your summary.
   - **Irreversible / Paid / External Gate**: ALWAYS `--dry-run` and ask confirmation before destructive DB/data/git ops (`force-push`, `reset --hard`), external messages/deploys, or bulk paid API/GPU runs.

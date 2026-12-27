@@ -25,6 +25,7 @@ ARCH_CHECK = ROOT / "harness" / "checks" / "check_architecture.py"
 HYG_CHECK = ROOT / "harness" / "checks" / "check_comments_and_hygiene.py"
 STACK_CHECK = ROOT / "harness" / "checks" / "check_stack_freshness.py"
 TEST_INT_CHECK = ROOT / "harness" / "checks" / "check_test_integrity.py"
+RATCHET_CHECK = ROOT / "harness" / "checks" / "ratchet.py"
 INT_CHECK = ROOT / "harness" / "checks" / "check_harness_integrity.py"
 
 
@@ -327,6 +328,35 @@ def test_test_integrity_rules() -> None:
         assert res_ok.returncode == 0, f"Expected tracked clean test to pass:\n{res_ok.stdout}\n{res_ok.stderr}"
 
 
+def test_ratchet_baseline() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        src = base / "src"
+        src.mkdir()
+        legacy = src / "legacy.py"
+        legacy.write_text("import os\nos.system('echo legacy')\n", encoding="utf-8")
+        bl = base / "baseline.json"
+
+        # 1. Stop the bleeding: record existing debt
+        r_rec = _run([sys.executable, str(RATCHET_CHECK), "--record", "--baseline", str(bl), "--roots", str(src)])
+        assert r_rec.returncode == 0, f"Ratchet record failed:\n{r_rec.stdout}\n{r_rec.stderr}"
+
+        # 2. Check passes when no new violations are added
+        r_ok = _run([sys.executable, str(RATCHET_CHECK), "--check", "--baseline", str(bl), "--roots", str(src)])
+        assert r_ok.returncode == 0, f"Ratchet check should pass at baseline:\n{r_ok.stdout}\n{r_ok.stderr}"
+
+        # 3. Adding ONE new violation must FAIL loudly
+        legacy.write_text("import os\nos.system('echo legacy')\nos.system('echo new')\n", encoding="utf-8")
+        r_fail = _run([sys.executable, str(RATCHET_CHECK), "--check", "--baseline", str(bl), "--roots", str(src)])
+        assert r_fail.returncode == 1, f"Ratchet check must fail on +1 violation:\n{r_fail.stdout}"
+        assert "FAIL [ratchet]" in r_fail.stdout, f"Missing ratchet failure banner:\n{r_fail.stdout}"
+
+        # 4. Pulling the weed reports improvement
+        legacy.write_text("import subprocess\nsubprocess.run(['echo', 'ok'], shell=False, timeout=5)\n", encoding="utf-8")
+        r_imp = _run([sys.executable, str(RATCHET_CHECK), "--check", "--baseline", str(bl), "--roots", str(src)])
+        assert r_imp.returncode == 0 and "GREAT [ratchet]" in r_imp.stdout, f"Expected improvement notice:\n{r_imp.stdout}"
+
+
 def test_clean_skeletons() -> None:
     py_skel = ROOT / "templates" / "python-skeleton" / "src"
     ts_skel = ROOT / "templates" / "ts-skeleton" / "src"
@@ -352,9 +382,10 @@ def main() -> int:
     test_hygiene_rules()
     test_stack_freshness_rules()
     test_test_integrity_rules()
+    test_ratchet_baseline()
     test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, skeleton, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, skeleton, and integrity self-tests passed.")
     return 0
 
 

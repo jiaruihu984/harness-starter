@@ -32,5 +32,16 @@ Before delivering the new skill, execute it end-to-end ONCE:
 2. Confirm the evidence file still exists and is readable AFTER cleanup.
 3. If any step fails, fix the verification skill before handing it over. Never ship an untested verification skill.
 
+## Layer 4+ — Exploratory UI Fuzzing (Playwright / Bombadil Mindset)
+For web or desktop UIs, fixed happy-path scripts miss weird user sequences. Add an optional **autonomous exploration pass** (Playwright/CDP monkey-walk: random valid clicks, rapid double-submits, browser back/forward, mid-flight reload, viewport resize, offline/500 fault injection) asserting universal invariants:
+- Zero uncaught page errors or console errors;
+- Zero blank screens, infinite spinners, or broken layouts;
+- Core persisted state survives hard page reload.
+
+## Layer 5 — When to Escalate to Formal / State-Space Verification (TLA+ / Property Testing)
+Example tests rarely hit rare interleavings. ONLY when building **high-cost stateful protocols** (concurrent job leases, distributed locks, retry/dedupe queues, offline sync, multi-step undo/rollback, financial ledgers):
+- Add property-based fuzzing (`hypothesis` / `fast-check`) or a small TLA+ state model checking the core invariant (e.g., *"a job never runs twice simultaneously"*).
+- **Mandatory Validity Proof**: First demonstrate the check **failing** on a deliberately broken variant of the logic (*"a check you've never seen fail proves nothing"*).
+
 ## Ongoing Maintenance
 Keep the feature map honest: whenever a feature changes or a scheduled audit runs, check every mapped feature against live source + one live pass. Never edit the verification skill to hide a real product regression—report the regression instead.

@@ -15,6 +15,7 @@ Use this skill as the default entry point for **non-trivial, multi-step engineer
    - **Structure/boundary/migration with zero behavior change** → `refactoring.md`
    - **Read-only question / root-cause trace / design comparison** → `investigation.md`
    - **Preparing branch for PR / CI / owner review** → `opening-a-pr.md`
+   - **Large 3+ independent-slice task (Coordinator ≠ Coder)** → `multi-slice.md`
    - **Unattended / overnight / multi-iteration loop** → `autonomous-run.md`
    - **Day-1 bootstrap of a new codebase/stack** → invoke `new-project` skill first.
 
