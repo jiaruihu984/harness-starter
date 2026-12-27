@@ -1,0 +1,19 @@
+# Module Owner Acceptance Routing (Stage 4 of the Harness Acceptance Pipeline)
+# Replace @jiaruihu984 with your team's GitHub handles or @org/team slugs per module.
+
+# Global default owner
+*                               @jiaruihu984
+
+# Harness workspace, constitutional invariants, AST checks, and CI gates
+/AGENTS.md                      @jiaruihu984
+/CLAUDE.md                      @jiaruihu984
+/.harness/                      @jiaruihu984
+/harness/                       @jiaruihu984
+/.agents/skills/                @jiaruihu984
+/.claude/skills/                @jiaruihu984
+/.github/                       @jiaruihu984
+
+# Customize your project's module owners below:
+# /src/store/                   @db-owner
+# /src/auth/                    @security-owner
+# /frontend/src/                @frontend-owner

@@ -1,0 +1,13 @@
+---
+description: Core Agentic Harness Engineering contract (points to AGENTS.md and mechanical invariants)
+globs:
+alwaysApply: true
+---
+
+# Harness Operating Contract
+
+1. Follow `AGENTS.md` as the single source of truth for workflow, commands, and progressive-disclosure docs.
+2. Consult `.harness/invariants.md`, `.harness/boundaries.md`, and the matching `.harness/pitfalls/*.md` file before changing persistence, DB locks, auth/privacy, parsers, state/undo flows, or async UI.
+3. Prefer mechanical enforcement (AST checks in `harness/checks/`, strict types, negative tests) over prose comments.
+4. Before finalizing a PR/MR, run the `aicr` skill (`.agents/skills/aicr/SKILL.md`) and pass `scripts/local-gate.{ps1,sh}`.
+5. Never read, print, or commit `.env` or credentials.

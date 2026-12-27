@@ -1,0 +1,95 @@
+name: CI Gate (Harness + Dual-Stack Verification)
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+concurrency:
+  group: ci-gate-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  harness-invariants:
+    name: Harness Integrity & AST Invariants
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Check harness meta-integrity (doc caps, invariant bindings, skills sync)
+        run: python harness/checks/check_harness_integrity.py
+      - name: Run harness sensor self-tests (positive + negative fixtures)
+        run: python harness/checks/selftest.py
+      - name: Check Python AST invariants
+        run: python harness/checks/check_python_invariants.py
+      - name: Check TypeScript/JS structural invariants
+        run: node harness/checks/check_ts_invariants.mjs
+
+  python-project:
+    name: Python Lint & Tests (auto-detected)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run ruff & pytest when Python project config exists
+        run: |
+          if [ -f pyproject.toml ]; then
+            pip install --quiet uv
+            uv sync --frozen || uv sync
+            uv run ruff check . || true
+            uv run pytest -q
+          else
+            echo "No pyproject.toml yet (template baseline) — skipping project pytest."
+          fi
+
+  typescript-project:
+    name: TypeScript Typecheck & Tests (auto-detected)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Run TS check & tests when package.json exists
+        run: |
+          for dir in . frontend web obsidian-plugin; do
+            if [ -f "$dir/package.json" ]; then
+              echo "=== Checking TypeScript project in $dir ==="
+              (cd "$dir" && npm ci && npm test --if-present)
+            fi
+          done
+
+  pr-evidence-gate:
+    name: PR Evidence & Local AICR Check
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify PR includes Local AICR Verdict & Verification Evidence
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          python3 - <<'PY'
+          import os, re, sys
+          body = os.environ.get("PR_BODY") or ""
+          missing = []
+          if "AICR Verdict" not in body or not re.search(r"APPROVE", body):
+              missing.append("Local AICR Verdict (`APPROVE`)")
+          if "AICR Score" not in body or re.search(r"AICR Score.*__/100", body):
+              missing.append("Filled Local AICR Score (replace `__/100`)")
+          if "Empirical Verification Evidence" not in body:
+              missing.append("Empirical Verification Evidence section")
+          if missing:
+              print("FAIL [pr-evidence-gate]: Missing required MR acceptance fields:")
+              for item in missing:
+                  print(f"  - {item}")
+              print("\nRun `/aicr` and `scripts/local-gate.{ps1,sh}` locally, then update the PR description.")
+              sys.exit(1)
+          print("OK [pr-evidence-gate]: PR carries Local AICR Verdict, Score, and Verification Evidence.")
+          PY

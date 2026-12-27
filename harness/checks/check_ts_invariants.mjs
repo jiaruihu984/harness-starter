@@ -1,0 +1,281 @@
+#!/usr/bin/env node
+/**
+ * Actionable TypeScript / JavaScript structural invariant checker (zero npm dependencies).
+ *
+ * Every violation prints file:line, rule ID, reason, and exact remediation instructions
+ * so coding agents can self-correct without human intervention.
+ *
+ * Escape hatch (explicitly audited):
+ *   // harness-allow: <RULE_ID> -- <concrete reason>
+ */
+import fs from "node:fs";
+import path from "node:path";
+
+const ALLOW_RE = /\/\/\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+--\s+(.+))?$/;
+
+function globToRegex(glob) {
+  const escaped = glob
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*/g, "__DOUBLE_STAR__")
+    .replace(/\*/g, "[^/]*")
+    .replace(/__DOUBLE_STAR__/g, ".*");
+  return new RegExp(`(^|/)${escaped}$`);
+}
+
+function matchesAny(rel, patterns) {
+  for (const pat of patterns || []) {
+    if (globToRegex(pat).test(rel) || rel.endsWith(pat) || `/${rel}`.includes(`/${pat}`)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function walkFiles(dir, out = []) {
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "dist") continue;
+      walkFiles(full, out);
+    } else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+/**
+ * Strip block comments and line comments while preserving exact line count so line numbers match.
+ * Returns code-only lines (comments removed) alongside original raw lines for harness-allow checks.
+ */
+function stripCommentsPreserveLines(src) {
+  let out = "";
+  let i = 0;
+  let inSingle = false;
+  let inDouble = false;
+  let inTemplate = false;
+  let inLineComment = false;
+  let inBlockComment = false;
+
+  while (i < src.length) {
+    const ch = src[i];
+    const next = src[i + 1];
+
+    if (inLineComment) {
+      if (ch === "\n") {
+        inLineComment = false;
+        out += "\n";
+      }
+      i++;
+      continue;
+    }
+    if (inBlockComment) {
+      if (ch === "*" && next === "/") {
+        inBlockComment = false;
+        i += 2;
+      } else {
+        if (ch === "\n") out += "\n";
+        i++;
+      }
+      continue;
+    }
+    if (inSingle) {
+      out += ch;
+      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
+      if (ch === "'") inSingle = false;
+      i++;
+      continue;
+    }
+    if (inDouble) {
+      out += ch;
+      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
+      if (ch === '"') inDouble = false;
+      i++;
+      continue;
+    }
+    if (inTemplate) {
+      out += ch;
+      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
+      if (ch === "`") inTemplate = false;
+      i++;
+      continue;
+    }
+
+    if (ch === "/" && next === "/") { inLineComment = true; i += 2; continue; }
+    if (ch === "/" && next === "*") { inBlockComment = true; i += 2; continue; }
+    if (ch === "'") { inSingle = true; out += ch; i++; continue; }
+    if (ch === '"') { inDouble = true; out += ch; i++; continue; }
+    if (ch === "`") { inTemplate = true; out += ch; i++; continue; }
+
+    out += ch;
+    i++;
+  }
+  return out.split(/\r?\n/);
+}
+
+function allowStatus(rawLines, lineNumber, rule) {
+  const raw = rawLines[lineNumber - 1] ?? "";
+  const m = ALLOW_RE.exec(raw);
+  if (!m || m[1] !== rule) return "none";
+  return (m[2] ?? "").trim().length >= 5 ? "valid" : "missing_reason";
+}
+
+function checkFile(filePath, rel, cfg) {
+  const src = fs.readFileSync(filePath, "utf8");
+  const rawLines = src.split(/\r?\n/);
+  const codeLines = stripCommentsPreserveLines(src);
+  const allowed = cfg.allowed_paths ?? {};
+  const layerRules = cfg.forbidden_imports ?? [];
+  const violations = [];
+
+  const report = (line, rule, message, remediation) => {
+    if (matchesAny(rel, allowed[rule])) return;
+    const status = allowStatus(rawLines, line, rule);
+    if (status === "valid") return;
+    if (status === "missing_reason") {
+      violations.push({
+        path: rel,
+        line,
+        rule: `${rule}:BAD-ALLOW`,
+        message: `\`// harness-allow: ${rule}\` requires a concrete reason (\`-- <reason>\`).`,
+        remediation: `Use \`// harness-allow: ${rule} -- <why this line is safe>\` or fix the violation.`,
+      });
+      return;
+    }
+    violations.push({ path: rel, line, rule, message, remediation });
+  };
+
+  const hasClearInterval = /\bclearInterval\s*\(/.test(codeLines.join("\n"));
+
+  for (let idx = 0; idx < codeLines.length; idx++) {
+    const line = idx + 1;
+    const code = codeLines[idx];
+    if (!code.trim()) continue;
+
+    // TS-XSS-01: Raw HTML / DOM injection sinks
+    if (/\.(?:innerHTML|outerHTML)\s*=|\binsertAdjacentHTML\s*\(|\bdocument\.write\s*\(|\beval\s*\(|\bnew\s+Function\s*\(/.test(code)) {
+      report(
+        line,
+        "TS-XSS-01",
+        "Raw HTML/script sink risks XSS and remote-media exfiltration (INV-04).",
+        "Use `textContent`, DOM builders, or `renderSafeMarkdown(...)` (see .harness/pitfalls/04-untrusted-input-xss-and-parsers.md PF-14).",
+      );
+    }
+
+    // TS-XSS-02: Raw MarkdownRenderer.render bypassing sanitizer
+    if (/\bMarkdownRenderer\.render(?:Markdown)?\s*\(/.test(code)) {
+      report(
+        line,
+        "TS-XSS-02",
+        "Direct `MarkdownRenderer.render*()` bypasses detached-DOM sanitization and remote-media stripping (INV-04).",
+        "Route all markdown rendering through the single `renderSafeMarkdown(...)` helper.",
+      );
+    }
+
+    // TS-STORE-01: Direct unserialized saveData
+    if (/\.saveData\s*\(/.test(code)) {
+      report(
+        line,
+        "TS-STORE-01",
+        "Direct `.saveData()` outside the serialized store causes concurrent stale-snapshot clobbering (INV-01).",
+        "Route all persistence through a single serialized `store.update(...)` queue (see PF-02).",
+      );
+    }
+
+    // TS-UI-01: Raw global toast/notice outside guarded scope
+    if (/\bewNotice\s*\(|\bnew\s+Notice\s*\(/.test(code)) {
+      report(
+        line,
+        "TS-UI-01",
+        "Raw global notice bypasses AccountScope/ViewScope disposal guards and leaks after account switch or unload (INV-06).",
+        "Call `scope.notice(...)` bound to the active account/view lifecycle (see PF-19).",
+      );
+    }
+
+    // TS-ASYNC-01: Untracked setInterval without matching clearInterval
+    if (/(?:^|[^\w.])(?:window\.)?setInterval\s*\(/.test(code) && !hasClearInterval) {
+      report(
+        line,
+        "TS-ASYNC-01",
+        "`setInterval()` without a corresponding `clearInterval()` leaks timers on view close/dispose (INV-06).",
+        "Register intervals via a disposable `scope.setInterval(...)` or explicitly clear them in `dispose()`/`onClose()`.",
+      );
+    }
+
+    // TS-LAYER-01: Forbidden cross-layer imports
+    const importMatch = /\b(?:import|export)\b[^'"]*['"]([^'"]+)['"]|\brequire\s*\(\s*['"]([^'"]+)['"]\s*\)/.exec(code);
+    if (importMatch) {
+      const target = importMatch[1] || importMatch[2] || "";
+      for (const lr of layerRules) {
+        if (matchesAny(rel, [lr.from_glob])) {
+          for (const banned of lr.ban_substrings || []) {
+            if (target.includes(banned)) {
+              report(
+                line,
+                "TS-LAYER-01",
+                `Forbidden cross-layer import \`${target}\` in \`${rel}\`.`,
+                lr.remediation || "Respect the layer DAG in .harness/boundaries.md.",
+              );
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return violations;
+}
+
+function parseArgs(argv) {
+  const out = { config: "harness/config.json", roots: null };
+  for (let i = 0; i < argv.length; i++) {
+    if (argv[i] === "--config" && argv[i + 1]) {
+      out.config = argv[++i];
+    } else if (argv[i] === "--roots") {
+      out.roots = [];
+      while (i + 1 < argv.length && !argv[i + 1].startsWith("--")) {
+        out.roots.push(argv[++i]);
+      }
+    }
+  }
+  return out;
+}
+
+function main() {
+  const args = parseArgs(process.argv.slice(2));
+  const cwd = process.cwd();
+  const cfgPath = path.resolve(cwd, args.config);
+  const cfg = fs.existsSync(cfgPath) ? (JSON.parse(fs.readFileSync(cfgPath, "utf8")).typescript ?? {}) : {};
+  const roots = args.roots ?? cfg.roots ?? ["frontend/src", "web/src", "obsidian-plugin/src", "packages"];
+  const ignore = cfg.ignore_globs ?? [];
+
+  const files = [];
+  for (const r of roots) {
+    const full = path.resolve(cwd, r);
+    if (!fs.existsSync(full)) continue;
+    const stat = fs.statSync(full);
+    const candidates = stat.isDirectory() ? walkFiles(full) : [full];
+    for (const f of candidates) {
+      const rel = path.relative(cwd, f).split(path.sep).join("/");
+      if (!matchesAny(rel, ignore)) files.push({ full: f, rel });
+    }
+  }
+
+  const all = [];
+  for (const { full, rel } of files) {
+    all.push(...checkFile(full, rel, cfg));
+  }
+
+  if (all.length > 0) {
+    console.log(`FAIL [ts-invariants]: ${all.length} violation(s) across ${files.length} file(s):\n`);
+    for (const v of all) {
+      console.log(`  ${v.path}:${v.line} [${v.rule}] ${v.message}`);
+      console.log(`    -> Remediation: ${v.remediation}\n`);
+    }
+    process.exit(1);
+  }
+
+  console.log(`OK [ts-invariants]: 0 violations (${files.length} TS/JS file(s) scanned).`);
+}
+
+main();
