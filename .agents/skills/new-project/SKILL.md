@@ -7,9 +7,11 @@ description: Day-1 stack bootstrapper inspired by @poteto. Sets up self-explaini
 
 Build the safety fence on Day 1 BEFORE writing feature code so every future agent naturally lands on the right path.
 
-## Step 1 — Materialize Self-Explaining Paths & Hooks
-1. Identify the project stack (Python / TypeScript / Fullstack / Desktop / Go / Rust).
-2. Organize source code so **directory and file names encode boundaries**:
+## Step 1 — Verify Modern Stack, Scale Tier & Open-Source Reuse
+1. Read `.harness/engineering-workflow.md` and declare the project's actual **scale tier** (Personal/CLI vs Team Single-Node vs High-Scale Multi-Tenant). Reject both over-engineering and sloppy toy shortcuts.
+2. **Verify current mainstream stack versions live** (official docs / registries — never rely on stale training-data defaults). Ban deprecated tech (`check_stack_freshness.py` — `STACK-OBS-01/02`).
+3. Prefer mature, actively maintained open-source libraries / official SDKs for non-trivial infrastructure instead of reinventing wheels.
+4. Organize source code so **directory and file names encode boundaries**:
    - `contracts/` (pure schemas & branded types, zero I/O)
    - `primitives/` (single audited sinks: atomic file I/O, pinned DB, safe HTML, disposable async scope)
    - `domain/` (pure business rules & state machines, zero I/O/UI)

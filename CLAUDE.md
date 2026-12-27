@@ -1,16 +1,16 @@
 # CLAUDE.md
 
-Read `AGENTS.md` first — it is the canonical repository map and operating contract.
+Read `AGENTS.md` and `.harness/engineering-workflow.md` first — they are the canonical operating contract.
 
 ## Quick Verification Gate
-- Windows: `.\scripts\local-gate.ps1`
-- Unix: `./scripts/local-gate.sh`
+- Windows: `.\scripts\local-gate.ps1` | Unix: `./scripts/local-gate.sh`
 - Git pre-commit/pre-push hooks: `.githooks/` (`git config core.hooksPath .githooks`)
+- If pointed at this template from a new repo, run `scripts/bootstrap.{ps1,sh}` FIRST so hooks and sensors actually execute.
 
-## Non-Negotiable Defaults (`@poteto` + Harness Engineering)
-1. **Paths enforce isolation**: `contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; keep `*.client.*` / `*.server.*` / `*.pure.*` separated; no `utils`/`helpers` files; ≤400 lines/file.
-2. **Route via `/playbook`**: Restate goals first (`/understand`); write failing repro before fixing (`/tdd`); run `/horizontal-sweep` on bugfixes.
-3. **Clean before commit**: Run `/no-comments` (no workaround comments, bare suppressions, TS `any`, or dead code); escape hatches require `until:YYYY-MM-DD -- <reason>`.
-4. **Review Proof, Not Code**: Run `/aicr` (independent proof-filtered review, `APPROVE` ≥85, 0 P0/P1) and pass `local-gate` before pushing narrow PRs.
-5. **Encode repeated lessons in structure**: Fix recurring bug classes at Architecture > Type/Lint > Test via `/correct` or `/evolve-rule`.
-6. Never read, print, or commit `.env` or secrets; keep `AGENTS.md` ≤80 lines and `CLAUDE.md` ≤40 lines.
+## Non-Negotiable Defaults
+1. **Paths enforce isolation**: `contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; no `utils`/`helpers` files; ≤400 lines/file.
+2. **Engineering discipline**: Identify the classic problem variant first; reuse mature open-source before rolling custom infra; match real scale (neither 100k-QPS over-engineering nor brittle shortcuts); verify modern mainstream stack versions (zero obsolete tech).
+3. **Subagents**: Offload heavy read-only exploration and Author ≠ Reviewer audits; isolate parallel writers in separate worktrees/files; always pass explicit scope + proof condition.
+4. **Build & Clean**: Route via `/playbook`; restate first (`/understand`); fail-first `/tdd`; `/no-comments` before commit; expiring `harness-allow: <RULE> until:YYYY-MM-DD -- <reason>`.
+5. **Review Proof, Not Code**: Pass `/aicr` (`APPROVE` ≥85, 0 P0/P1) + `local-gate` before pushing narrow PRs; graduate recurring bugs via `/correct`.
+6. Never read/print/commit `.env` or secrets; keep `AGENTS.md` ≤80 lines and `CLAUDE.md` ≤40 lines.

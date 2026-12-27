@@ -1,13 +1,17 @@
 ---
-description: Harness Engineering constitutional rules, path-based isolation, @poteto principles, and local verification gate.
+description: Harness Engineering constitutional rules, path-based isolation, @poteto principles, modern-stack/reuse/fit-for-scale/subagent workflow rules, and local verification gate.
 alwaysApply: true
 ---
 
 # Harness Workspace Rules (Auto-Loaded)
 
-1. **Read the workspace map first**: `AGENTS.md`, `.harness/invariants.md`, `.harness/boundaries.md`, and `.harness/principles.md`.
-2. **Let paths encode isolation**: Follow `contracts < primitives < domain < store < features/{public,internal} < entrypoints`, keep `*.client.*` / `*.server.*` / `*.pure.*` strictly separated, never import another feature's `internal/`, never create `utils`/`helpers`/`misc` files, and keep source files <= 400 lines.
-3. **Never write raw banned APIs outside `primitives/`**: Use single audited primitives for atomic file writes, pinned DB connections, safe HTML/markdown rendering, serialized storage, disposable async scopes, and UTC timestamps.
-4. **No slop comments or cheat suppressions**: Do not leave unlinked `TODO`/`HACK`/`workaround` comments, bare `# noqa` / `# type: ignore` / `@ts-ignore` / `eslint-disable`, `as any`, or commented-out code. Temporary exceptions require `harness-allow: <RULE> until:YYYY-MM-DD -- <reason>`.
-5. **Review Proof, Not Code**: Never claim completion from a green build alone. Run `scripts/local-gate.ps1` (or `scripts/local-gate.sh`), run real behavior verification, and route major changes through `/playbook` and `/aicr` before pushing.
-6. **Encode repeated lessons in structure**: If you fix the same bug class twice, run `/correct` or `/evolve-rule` so the repo blocks it mechanically instead of growing prose.
+1. **Read the workspace map first**: `AGENTS.md`, `.harness/engineering-workflow.md`, `.harness/invariants.md`, `.harness/boundaries.md`, and `.harness/principles.md`.
+2. **Design & Stack Discipline**:
+   - Identify what classic engineering problem this is a variant of before designing ad-hoc solutions.
+   - Reuse mature, actively maintained open-source libraries/SDKs before hand-rolling non-trivial infra.
+   - Match real project scale (Personal / Team / High-Scale): forbid BOTH premature 100k-QPS over-engineering AND brittle/outdated toy shortcuts.
+   - Verify current mainstream stable versions against official docs/registries; never introduce obsolete packages or legacy configs (`STACK-OBS-01/02`).
+3. **Subagent Discipline**: Use subagents for heavy read-only exploration, Author ≠ Reviewer checks (`/aicr`, `/no-comments`), `/swarm`, and `/arena`; isolate parallel writers in separate git worktrees/disjoint files; specify exact scope and proof criteria.
+4. **Let paths encode isolation**: Follow `contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; never import another feature's `internal/`; never create `utils`/`helpers`/`misc` files; keep source files ≤400 lines.
+5. **Clean code & expiring exceptions**: Route risky ops through `primitives/`; no unlinked `TODO`/`HACK`/`workaround`, bare `# noqa`/`@ts-ignore`/`eslint-disable`, TS `any`, or dead commented code. Escape hatches require `harness-allow: <RULE> until:YYYY-MM-DD -- <reason>`.
+6. **Review Proof, Not Code**: Run `scripts/local-gate.{ps1,sh}` and real behavior proof before pushing; route major tasks through `/playbook` and `/aicr`; graduate repeated mistakes via `/correct` or `/evolve-rule`.

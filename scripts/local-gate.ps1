@@ -10,31 +10,35 @@ $ErrorActionPreference = "Stop"
 $repoRoot = Split-Path -Parent $PSScriptRoot
 Push-Location $repoRoot
 try {
-    Write-Host "==> [1/7] Harness integrity check" -ForegroundColor Cyan
+    Write-Host "==> [1/8] Harness integrity check" -ForegroundColor Cyan
     python harness/checks/check_harness_integrity.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [2/7] Harness sensor self-tests (positive + negative proof)" -ForegroundColor Cyan
+    Write-Host "==> [2/8] Harness sensor self-tests (positive + negative proof)" -ForegroundColor Cyan
     python harness/checks/selftest.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [3/7] Path-based architecture & boundary isolation" -ForegroundColor Cyan
+    Write-Host "==> [3/8] Path-based architecture & boundary isolation" -ForegroundColor Cyan
     python harness/checks/check_architecture.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [4/7] Comments, suppressions, unsafe any & expiry hygiene" -ForegroundColor Cyan
+    Write-Host "==> [4/8] Comments, suppressions, unsafe any & expiry hygiene" -ForegroundColor Cyan
     python harness/checks/check_comments_and_hygiene.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [5/7] Python AST invariant checks" -ForegroundColor Cyan
+    Write-Host "==> [5/8] Stack freshness (obsolete deps & legacy configs)" -ForegroundColor Cyan
+    python harness/checks/check_stack_freshness.py
+    if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+    Write-Host "==> [6/8] Python AST invariant checks" -ForegroundColor Cyan
     python harness/checks/check_python_invariants.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [6/7] TypeScript/JS structural invariant checks" -ForegroundColor Cyan
+    Write-Host "==> [7/8] TypeScript/JS structural invariant checks" -ForegroundColor Cyan
     node harness/checks/check_ts_invariants.mjs
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [7/7] Project lint, typecheck & tests (auto-detected)" -ForegroundColor Cyan
+    Write-Host "==> [8/8] Project lint, typecheck & tests (auto-detected)" -ForegroundColor Cyan
     if (Test-Path "pyproject.toml") {
         if (Get-Command uv -ErrorAction SilentlyContinue) {
             uv run ruff check .

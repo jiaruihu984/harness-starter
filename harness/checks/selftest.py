@@ -23,6 +23,7 @@ PY_CHECK = ROOT / "harness" / "checks" / "check_python_invariants.py"
 TS_CHECK = ROOT / "harness" / "checks" / "check_ts_invariants.mjs"
 ARCH_CHECK = ROOT / "harness" / "checks" / "check_architecture.py"
 HYG_CHECK = ROOT / "harness" / "checks" / "check_comments_and_hygiene.py"
+STACK_CHECK = ROOT / "harness" / "checks" / "check_stack_freshness.py"
 INT_CHECK = ROOT / "harness" / "checks" / "check_harness_integrity.py"
 
 
@@ -244,6 +245,30 @@ def test_hygiene_rules() -> None:
         assert res_ok.returncode == 0, f"Expected good hygiene file to pass, got:\n{res_ok.stdout}\n{res_ok.stderr}"
 
 
+def test_stack_freshness_rules() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        (base / "package.json").write_text(
+            '{"dependencies": {"moment": "^2.30.0", "react-scripts": "5.0.1"}}\n',
+            encoding="utf-8",
+        )
+        (base / ".eslintrc.json").write_text("{}\n", encoding="utf-8")
+        (base / "requirements.txt").write_text("python-jose==3.3.0\nnose>=1.3\n", encoding="utf-8")
+        (base / "legacy_mod.py").write_text("import distutils\nimport optparse\n", encoding="utf-8")
+
+        res = _run([sys.executable, str(STACK_CHECK), "--roots", str(base)])
+        assert res.returncode == 1, f"Expected obsolete stack fixtures to fail, got:\n{res.stdout}\n{res.stderr}"
+        assert "[STACK-OBS-01]" in res.stdout, f"Missing STACK-OBS-01:\n{res.stdout}"
+        assert "[STACK-OBS-02]" in res.stdout, f"Missing STACK-OBS-02:\n{res.stdout}"
+
+        clean_dir = base / "clean"
+        clean_dir.mkdir()
+        (clean_dir / "package.json").write_text('{"dependencies": {"vite": "^6.0.0"}}\n', encoding="utf-8")
+        (clean_dir / "modern.py").write_text("import argparse\nimport importlib.metadata\n", encoding="utf-8")
+        res_ok = _run([sys.executable, str(STACK_CHECK), "--roots", str(clean_dir)])
+        assert res_ok.returncode == 0, f"Expected modern stack dir to pass, got:\n{res_ok.stdout}\n{res_ok.stderr}"
+
+
 def test_clean_skeletons() -> None:
     py_skel = ROOT / "templates" / "python-skeleton" / "src"
     ts_skel = ROOT / "templates" / "ts-skeleton" / "src"
@@ -267,9 +292,10 @@ def main() -> int:
     test_ts_rules()
     test_architecture_rules()
     test_hygiene_rules()
+    test_stack_freshness_rules()
     test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, skeleton, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, skeleton, and integrity self-tests passed.")
     return 0
 
 

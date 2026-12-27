@@ -44,6 +44,7 @@ src/<app>/
 | `ARCH-NAME-01` / `ARCH-SIZE-01` | Junk-drawer filenames (`utils`, `helpers`, `common`, `misc`, `temp`) and >400-line god-files |
 | `HYG-CMT-01` / `HYG-SUP-01` / `HYG-ANY-01` / `HYG-DEAD-01` | Unlinked `TODO`/`HACK`/`workaround` comments, bare `# noqa`/`@ts-ignore`/`eslint-disable`, TS `any`, commented-out code corpses |
 | `HYG-EXP-01` | Missing reason or expired `until:YYYY-MM-DD` on `harness-allow` escape hatches |
+| `STACK-OBS-01` / `STACK-OBS-02` | Obsolete packages (`moment`, `request`, `react-scripts`, `tslint`, `node-sass`, `python-jose`, `nose`, `pycrypto`), legacy `.eslintrc.*`, and removed Python stdlib (`distutils`, `imp`, `optparse`, `pkg_resources`) |
 | `PY-*` / `TS-*` | Non-atomic file writes, nested `pool.connection()`, `shell=True`/`cmd.exe /c`, timeout-less HTTP, naive `datetime.now()`, bare `except`, raw `innerHTML`, unvalidated `JSON.parse as T`, leaked `setInterval`, `console.log` |
 
 ---
@@ -92,14 +93,21 @@ git config core.hooksPath .githooks
 
 Then run `/new-project` with your AI agent on Day 1 to encode your stack's top 5–10 AI failure modes into lint rules and generate a project-local `verify-<app>` skill.
 
+### Option C — Point your AI agent at this repo in a fresh folder
+Tell your agent:
+> *"Bootstrap `https://github.com/jiaruihu984/harness-starter` into this repo (activate `.githooks`, run `local-gate` and `/new-project`), then follow `AGENTS.md` and `.harness/engineering-workflow.md` to build X."*
+
+*(Never just ask the agent to "read it mentally" — bootstrapping installs the physical `.githooks/pre-commit`, AST checks, and dual skills so guardrails actually execute.)*
+
 ---
 
 ## 4. What's Inside
 
 - **Concise Entry Contracts**: [`AGENTS.md`](AGENTS.md) (≤80 lines), [`CLAUDE.md`](CLAUDE.md) (≤40 lines), [`.cursor/rules/harness.mdc`](.cursor/rules/harness.mdc)
+- **Engineering Decision & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering (No Over-Engineering & No Sloppy Shortcuts), Modern Mainstream Stack Only, and Subagent Delegation/Isolation Rules.
 - **Physical Git Hooks**: [`.githooks/pre-commit`](.githooks/pre-commit) & [`.githooks/pre-push`](.githooks/pre-push)
 - **Zero-Dependency Mechanical Sensors** ([`harness/checks/`](harness/checks/)):
-  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `selftest.py`
+  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `selftest.py`
 - **Strict Stack Configs** ([`configs/`](configs/)): `ruff.toml` (with `TID251` banned-api remediation), `pyrightconfig.json`, `eslint.config.mjs` (path-isolation `no-restricted-imports`), `tsconfig.strict.json`
 - **Self-Explaining Skeletons** ([`templates/`](templates/)): runnable `python-skeleton/` and `ts-skeleton/` demonstrating every boundary cleanly
 - **Self-Evolving Knowledge Base** ([`.harness/`](.harness/)):

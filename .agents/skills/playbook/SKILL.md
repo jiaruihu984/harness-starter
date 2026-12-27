@@ -7,8 +7,8 @@ description: Front-door task router inspired by @poteto's poteto-mode. Routes in
 
 Use this skill as the default entry point for multi-step engineering tasks.
 
-## Step 1 — Load Principles & Match the Task
-1. Skim `.harness/principles.md`. Whenever a principle changes a concrete decision in this task, state the principle name AND the decision it changed.
+## Step 1 — Load Principles, Workflow Rules & Match the Task
+1. Skim `.harness/principles.md` and `.harness/engineering-workflow.md` (problem-variant first, open-source reuse, fit-for-scale, modern mainstream stack, and subagent delegation rules). Whenever a principle changes a concrete decision, state the principle name AND the decision it changed.
 2. Route the request to the matching playbook under `.harness/playbooks/`:
    - **Defect / regression / broken behavior** → `bug-fix.md`
    - **New user-facing capability or API** → `feature.md`
@@ -29,4 +29,4 @@ Before editing code, confirm these 4 items (infer from codebase when unambiguous
 - Keep work in narrow, verifiable units (*Sequence Verifiable Units*).
 - Prefer architecture, types, and path boundaries over prose (*Encode Lessons in Structure*).
 - Never report completion from a green build alone (*Prove It Works*); run `scripts/local-gate.*` and attach real evidence.
-- On parallel tasks, isolate each attempt in its own git worktree/branch (*Separate Before Serializing Shared State*).
+- On parallel tasks, isolate each writing subagent in its own git worktree/branch or disjoint files, pass a 4-field delegation contract (scope, read/write mode, binary proof, return format), and keep Author ≠ Reviewer (*Separate Before Serializing Shared State*).

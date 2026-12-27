@@ -21,3 +21,8 @@ Lessons encoded from Lauren Tan (`@poteto`) across React Compiler, Cursor, Grok 
 - **Symptom**: Old APIs kept "for backward compatibility" keep getting used in brand-new PRs; naive `datetime.now()` causes UTC/local drift; `JSON.parse(s) as MyType` silently passes garbage into domain logic.
 - **Root Cause**: Failing to delete legacy APIs in the same wave (*Migrate Callers Then Delete Legacy APIs*) and trusting unparsed external data (*Boundary Discipline*).
 - **Structural Fix**: Migrate callers and delete old APIs in one wave; enforce `PY-TIME-01`, `TS-TYPE-01`, `TS-LOG-01`, and `configs/ruff.toml` / `configs/tsconfig.strict.json`.
+
+## PF-28 — Obsolete Training-Data Stacks, Reinvented Wheels & Scale Mismatch
+- **Symptom**: AI agents default to deprecated packages (`react-scripts`, `moment`, `request`, `tslint`, `python-jose`, `distutils`, legacy `.eslintrc.json`), hand-roll fragile crypto/parsers/queues instead of reusing proven open-source libs, or either over-engineer a personal tool with distributed microservices or cut corners with brittle toy regexes.
+- **Root Cause**: Relying on stale LLM training priors without live stack verification, skipping canonical problem-variant identification, and never declaring actual project scale.
+- **Structural Fix**: Enforce `check_stack_freshness.py` (`STACK-OBS-01`, `STACK-OBS-02`) in `pre-commit` & CI, and require the Problem Variant + Open-Source Reuse + Scale-Fit + Freshness check in `.harness/engineering-workflow.md`, `/reframe-spec`, `/new-project`, and `/aicr`.

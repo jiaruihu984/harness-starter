@@ -46,6 +46,7 @@ def main() -> int:
         ".harness/invariants.md",
         ".harness/boundaries.md",
         ".harness/principles.md",
+        ".harness/engineering-workflow.md",
         ".harness/evolution-log.md",
         ".harness/playbooks/bug-fix.md",
         ".harness/playbooks/feature.md",

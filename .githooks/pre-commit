@@ -25,6 +25,9 @@ echo "==> [pre-commit] Architecture & path-isolation boundaries"
 echo "==> [pre-commit] Comments, suppressions & expiry hygiene"
 "$PY" harness/checks/check_comments_and_hygiene.py
 
+echo "==> [pre-commit] Stack freshness (obsolete deps & legacy configs)"
+"$PY" harness/checks/check_stack_freshness.py
+
 echo "==> [pre-commit] Python structural invariants"
 "$PY" harness/checks/check_python_invariants.py
 
