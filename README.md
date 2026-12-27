@@ -49,7 +49,20 @@ src/<app>/
 
 ---
 
-## 2. Four-Stage Acceptance Workflow
+## 2. Enforcement Profiles (Zero Over-Constraint — `@poteto` Daily Cadence)
+
+Control strictness with one field in `harness/config.json` (`"profile": "lean" | "standard" | "strict"`):
+
+| Profile | Best For | Hard Blockers (`exit 1`) | Soft Nudges (`WARN` / Off) |
+|---|---|---|---|
+| **`lean`** | Personal scripts, throwaway prototypes, Day-0 exploration | P0 safety (`PY-*`, `TS-*`), real boundary leaks (`internal/`, `client↔server`, `domain` I/O), obsolete stacks (`STACK-OBS-*`) | File size, `utils` names, WIP `TODO`s off |
+| **`standard`** *(default)* | Everyday single-dev & small-team projects | All `lean` hard blockers + bare `# noqa`/`@ts-ignore`, TS `any`, dead code, expired `harness-allow` | File >500 lines, `utils` names, WIP `TODO`s print `WARN` (never choke local WIP commits) |
+| **`strict`** | High-volume multi-developer production repos | Every rule including 400-line cap, `utils` ban, unlinked `TODO` ban, mandatory `until:YYYY-MM-DD` expiry | — |
+
+- **`pre-commit`** stays fast and low-friction (hard boundaries + P0 safety + obsolete stacks only); comment/TODO hygiene runs before push (`local-gate` / `pre-push` / CI).
+- **Fast Path**: Small, obvious edits need only real verification proof — save `/reframe-spec` and full `/aicr` scorecards for cross-module or risky changes.
+
+## 3. Four-Stage Acceptance Workflow
 
 ```text
 Stage 1: Understand & Scope     (/playbook, /understand, /reframe-spec, .harness/principles.md)

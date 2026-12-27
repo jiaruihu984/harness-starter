@@ -1,4 +1,5 @@
 {
+  "profile": "standard",
   "max_lines": {
     "AGENTS.md": 80,
     "CLAUDE.md": 40
@@ -18,7 +19,8 @@
     ],
     "layer_order": ["contracts", "primitives", "domain", "store", "features", "entrypoints"],
     "banned_filenames": ["utils", "util", "helpers", "helper", "common", "misc", "temp", "stuff"],
-    "max_source_lines": 400,
+    "max_source_lines": 500,
+    "strict_max_source_lines": 400,
     "allowed_paths": {
       "ARCH-NAME-01": [],
       "ARCH-SIZE-01": [],
@@ -41,7 +43,8 @@
       "**/*.test.*",
       "**/*.spec.*"
     ],
-    "require_allow_expiry": true,
+    "require_allow_expiry": false,
+    "strict_require_allow_expiry": true,
     "commented_code_streak": 3,
     "allowed_paths": {}
   },

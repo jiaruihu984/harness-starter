@@ -180,8 +180,8 @@ def test_architecture_rules() -> None:
             "from src.entrypoints.cli import handle\n", encoding="utf-8"
         )
 
-        res = _run([sys.executable, str(ARCH_CHECK), "--roots", str(base / "src")])
-        assert res.returncode == 1, f"Expected bad architecture fixtures to fail, got:\n{res.stdout}\n{res.stderr}"
+        res = _run([sys.executable, str(ARCH_CHECK), "--profile", "strict", "--roots", str(base / "src")])
+        assert res.returncode == 1, f"Expected bad architecture fixtures to fail in strict, got:\n{res.stdout}\n{res.stderr}"
         for code in (
             "[ARCH-NAME-01]",
             "[ARCH-SIZE-01]",
@@ -191,6 +191,14 @@ def test_architecture_rules() -> None:
             "[ARCH-LAYER-01]",
         ):
             assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
+
+        # In default `standard` profile, junk-drawer name & 420-line file must WARN only (not block)
+        soft_only = base / "soft"
+        soft_only.mkdir()
+        (soft_only / "utils.py").write_text("\n".join(f"X_{i} = {i}" for i in range(520)) + "\n", encoding="utf-8")
+        res_std = _run([sys.executable, str(ARCH_CHECK), "--profile", "standard", "--roots", str(soft_only)])
+        assert res_std.returncode == 0, f"Standard profile should warn (not fail) on soft rules:\n{res_std.stdout}"
+        assert "WARN [architecture:standard]" in res_std.stdout, f"Expected advisory WARN:\n{res_std.stdout}"
 
 
 def test_hygiene_rules() -> None:
@@ -217,10 +225,11 @@ def test_hygiene_rules() -> None:
         )
         res = _run([
             sys.executable, str(HYG_CHECK),
+            "--profile", "strict",
             "--today", "2026-12-27",
             "--roots", str(bad_py), str(bad_ts),
         ])
-        assert res.returncode == 1, f"Expected hygiene fixtures to fail, got:\n{res.stdout}\n{res.stderr}"
+        assert res.returncode == 1, f"Expected hygiene fixtures to fail in strict, got:\n{res.stdout}\n{res.stderr}"
         for code in (
             "[HYG-CMT-01]",
             "[HYG-SUP-01]",
@@ -229,6 +238,18 @@ def test_hygiene_rules() -> None:
             "[HYG-ANY-01]",
         ):
             assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
+
+        # In default `standard` profile, an unlinked WIP TODO warns without blocking
+        wip_py = base / "wip.py"
+        wip_py.write_text("# TODO: wire pagination next\nval = 1\n", encoding="utf-8")
+        res_wip = _run([
+            sys.executable, str(HYG_CHECK),
+            "--profile", "standard",
+            "--today", "2026-12-27",
+            "--roots", str(wip_py),
+        ])
+        assert res_wip.returncode == 0, f"Standard profile should warn (not block) on WIP TODO:\n{res_wip.stdout}"
+        assert "WARN [comments-hygiene:standard]" in res_wip.stdout, f"Expected advisory WARN:\n{res_wip.stdout}"
 
         good_py = base / "good.py"
         good_py.write_text(

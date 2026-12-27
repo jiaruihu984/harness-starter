@@ -63,6 +63,7 @@ class Violation:
     rule: str
     message: str
     remediation: str
+    severity: str = "error"  # "error" or "warn"
 
 
 def _norm(path: Path, root: Path) -> str:
@@ -310,7 +311,7 @@ def _matches_module_ban(raw_imp: str, resolved: str, banned: list[str]) -> str |
     return None
 
 
-def check_file(path: Path, rel: str, cfg: dict) -> list[Violation]:
+def check_file(path: Path, rel: str, cfg: dict, profile: str = "standard") -> list[Violation]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     lines = raw.splitlines()
     violations: list[Violation] = []
@@ -318,35 +319,42 @@ def check_file(path: Path, rel: str, cfg: dict) -> list[Violation]:
     allowed_paths = cfg.get("allowed_paths", {})
     layer_order = cfg.get("layer_order", DEFAULT_LAYER_ORDER)
     banned_stems = {s.lower() for s in cfg.get("banned_filenames", DEFAULT_BANNED_STEMS)}
-    max_lines = int(cfg.get("max_source_lines", 400))
+    max_lines = int(
+        cfg.get("strict_max_source_lines", 400)
+        if profile == "strict"
+        else cfg.get("max_source_lines", 500)
+    )
     pure_banned = cfg.get("pure_banned_imports", DEFAULT_PURE_BANNED_IMPORTS)
     client_banned = cfg.get("client_banned_imports", DEFAULT_CLIENT_BANNED_IMPORTS)
     server_banned = cfg.get("server_banned_imports", DEFAULT_SERVER_BANNED_IMPORTS)
 
-    def report(lineno: int, rule: str, message: str, remediation: str) -> None:
+    def report(lineno: int, rule: str, message: str, remediation: str, severity: str = "error") -> None:
         if _matches_any(rel, allowed_paths.get(rule, [])):
             return
         if _has_valid_allow(lines, lineno, rule):
             return
-        violations.append(Violation(rel, lineno, rule, message, remediation))
+        violations.append(Violation(rel, lineno, rule, message, remediation, severity))
 
-    # 1. ARCH-NAME-01: Junk-drawer filenames
-    base_stem = path.name.split(".")[0].lower()
-    if base_stem in banned_stems and base_stem != "__init__":
-        report(
-            1,
-            "ARCH-NAME-01",
-            f"Junk-drawer filename `{path.name}` hides domain ownership and encourages unrelated dumping.",
-            "Rename after the domain responsibility and place it in `domain/`, `primitives/`, or `features/<name>/internal/`.",
-        )
+    # 1. ARCH-NAME-01: Junk-drawer filenames (strict=error, standard=warn, lean=off)
+    if profile != "lean":
+        base_stem = path.name.split(".")[0].lower()
+        if base_stem in banned_stems and base_stem != "__init__":
+            report(
+                1,
+                "ARCH-NAME-01",
+                f"Junk-drawer filename `{path.name}` hides domain ownership and encourages unrelated dumping.",
+                "Rename after the domain responsibility and place it in `domain/`, `primitives/`, or `features/<name>/internal/`.",
+                severity="error" if profile == "strict" else "warn",
+            )
 
-    # 2. ARCH-SIZE-01: God-file line cap
-    if max_lines > 0 and len(lines) > max_lines:
+    # 2. ARCH-SIZE-01: God-file line cap (strict=error@400, standard=warn@500, lean=off)
+    if profile != "lean" and max_lines > 0 and len(lines) > max_lines:
         report(
             1,
             "ARCH-SIZE-01",
             f"File `{rel}` has {len(lines)} lines (limit: {max_lines}). Oversized files blur boundaries and degrade agent edits.",
             f"Split into cohesive modules under <= {max_lines} lines each (pure logic in `domain/`, I/O in `store/`, private helpers in `internal/`).",
+            severity="error" if profile == "strict" else "warn",
         )
 
     imports = _extract_py_imports(raw, rel) if path.suffix in PY_EXTS else _extract_ts_imports(raw, rel)
@@ -446,12 +454,14 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Check path-based architecture & isolation boundaries.")
     parser.add_argument("--config", default="harness/config.json", help="Path to harness config.json")
     parser.add_argument("--roots", nargs="*", help="Override scan roots")
+    parser.add_argument("--profile", choices=["lean", "standard", "strict"], help="Override enforcement profile")
     args = parser.parse_args(argv)
 
     repo_root = Path.cwd()
     cfg_path = Path(args.config)
     full_cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
     arch_cfg = full_cfg.get("architecture", {})
+    profile = args.profile or full_cfg.get("profile", "standard")
 
     if args.roots is not None:
         roots = args.roots
@@ -487,16 +497,25 @@ def main(argv: list[str] | None = None) -> int:
 
     all_violations: list[Violation] = []
     for f in files:
-        all_violations.extend(check_file(f, _norm(f, repo_root), arch_cfg))
+        all_violations.extend(check_file(f, _norm(f, repo_root), arch_cfg, profile=profile))
 
-    if all_violations:
-        print(f"FAIL [architecture]: {len(all_violations)} violation(s) across {len(files)} file(s):\n")
-        for v in all_violations:
+    errors = [v for v in all_violations if v.severity == "error"]
+    warns = [v for v in all_violations if v.severity == "warn"]
+
+    if warns:
+        print(f"WARN [architecture:{profile}]: {len(warns)} advisory notice(s) across {len(files)} file(s):\n")
+        for v in warns:
+            print(f"  {v.path}:{v.line} [{v.rule}] {v.message}")
+            print(f"    -> Suggestion: {v.remediation}\n")
+
+    if errors:
+        print(f"FAIL [architecture:{profile}]: {len(errors)} violation(s) across {len(files)} file(s):\n")
+        for v in errors:
             print(f"  {v.path}:{v.line} [{v.rule}] {v.message}")
             print(f"    -> Remediation: {v.remediation}\n")
         return 1
 
-    print(f"OK [architecture]: 0 violations ({len(files)} file(s) scanned).")
+    print(f"OK [architecture:{profile}]: 0 errors, {len(warns)} warning(s) ({len(files)} file(s) scanned).")
     return 0
 
 

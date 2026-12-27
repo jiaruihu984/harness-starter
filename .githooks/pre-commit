@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
-# Physical pre-commit gate: blocks broken invariants, path-isolation violations,
-# workaround comments, and expired escape hatches BEFORE a commit can be created.
+# Fast local pre-commit gate (@poteto cadence):
+# Blocks ONLY hard P0 safety bugs, real path-boundary breaches, and obsolete stacks
+# so local WIP commits stay fluid. Comment/TODO cleanup runs at pre-push & local-gate.
 set -eu
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
@@ -16,24 +17,18 @@ else
   exit 1
 fi
 
-echo "==> [pre-commit] Harness integrity"
-"$PY" harness/checks/check_harness_integrity.py
-
-echo "==> [pre-commit] Architecture & path-isolation boundaries"
+echo "==> [pre-commit] Architecture & hard path-isolation boundaries"
 "$PY" harness/checks/check_architecture.py
-
-echo "==> [pre-commit] Comments, suppressions & expiry hygiene"
-"$PY" harness/checks/check_comments_and_hygiene.py
 
 echo "==> [pre-commit] Stack freshness (obsolete deps & legacy configs)"
 "$PY" harness/checks/check_stack_freshness.py
 
-echo "==> [pre-commit] Python structural invariants"
+echo "==> [pre-commit] Python P0 safety invariants"
 "$PY" harness/checks/check_python_invariants.py
 
 if command -v node >/dev/null 2>&1; then
-  echo "==> [pre-commit] TypeScript structural invariants"
+  echo "==> [pre-commit] TypeScript P0 safety invariants"
   node harness/checks/check_ts_invariants.mjs
 fi
 
-echo "PASS [pre-commit]: All structural gates green."
+echo "PASS [pre-commit]: Hard boundaries & safety gates green."

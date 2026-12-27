@@ -56,6 +56,7 @@ class Violation:
     rule: str
     message: str
     remediation: str
+    severity: str = "error"  # "error" or "warn"
 
 
 def _norm(path: Path, root: Path) -> str:
@@ -188,21 +189,25 @@ def _has_valid_allow_on_line(raw_lines: list[str], lineno: int, rule: str) -> bo
     return False
 
 
-def check_file(path: Path, rel: str, cfg: dict, today: dt.date) -> list[Violation]:
+def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "standard") -> list[Violation]:
     raw = path.read_text(encoding="utf-8", errors="replace")
     raw_lines = raw.splitlines()
     violations: list[Violation] = []
     allowed = cfg.get("allowed_paths", {})
-    require_expiry = bool(cfg.get("require_allow_expiry", True))
+    require_expiry = bool(
+        cfg.get("strict_require_allow_expiry", True)
+        if profile == "strict"
+        else cfg.get("require_allow_expiry", False)
+    )
     dead_threshold = int(cfg.get("commented_code_streak", 3))
     is_py = path.suffix in PY_EXTS
 
-    def report(lineno: int, rule: str, message: str, remediation: str) -> None:
+    def report(lineno: int, rule: str, message: str, remediation: str, severity: str = "error") -> None:
         if _matches_any(rel, allowed.get(rule, [])):
             return
         if rule != "HYG-EXP-01" and _has_valid_allow_on_line(raw_lines, lineno, rule):
             return
-        violations.append(Violation(rel, lineno, rule, message, remediation))
+        violations.append(Violation(rel, lineno, rule, message, remediation, severity))
 
     if is_py:
         comments = _extract_py_comments(raw)
@@ -303,13 +308,14 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date) -> list[Violatio
                     "Fix the violation, or scope to `// eslint-disable-next-line <rule-id> -- <reason>`.",
                 )
 
-        # 3. HYG-CMT-01: Excuse / workaround comments
-        if EXCUSE_RE.search(text) and not ISSUE_LINK_RE.search(text):
+        # 3. HYG-CMT-01: Excuse / workaround comments (strict=error, standard=warn, lean=off)
+        if profile != "lean" and EXCUSE_RE.search(text) and not ISSUE_LINK_RE.search(text):
             report(
                 lineno,
                 "HYG-CMT-01",
                 f"Unlinked excuse/workaround comment: `{text.strip()[:90]}`.",
                 "Fix the root cause, encode claimed constraints as a type/lint/test (see /no-comments), or link a tracked issue (`#123` / URL).",
+                severity="error" if profile == "strict" else "warn",
             )
 
         # 4. HYG-DEAD-01: Commented-out code corpses (full-line comments only)
@@ -345,6 +351,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--config", default="harness/config.json", help="Path to harness config.json")
     parser.add_argument("--roots", nargs="*", help="Override scan roots")
     parser.add_argument("--today", help="Override today's ISO date (YYYY-MM-DD) for deterministic testing")
+    parser.add_argument("--profile", choices=["lean", "standard", "strict"], help="Override enforcement profile")
     args = parser.parse_args(argv)
 
     today = dt.date.fromisoformat(args.today) if args.today else dt.date.today()
@@ -352,6 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     cfg_path = Path(args.config)
     full_cfg = json.loads(cfg_path.read_text(encoding="utf-8")) if cfg_path.is_file() else {}
     hyg_cfg = full_cfg.get("hygiene", {})
+    profile = args.profile or full_cfg.get("profile", "standard")
 
     if args.roots is not None:
         roots = args.roots
@@ -387,16 +395,25 @@ def main(argv: list[str] | None = None) -> int:
 
     all_violations: list[Violation] = []
     for f in files:
-        all_violations.extend(check_file(f, _norm(f, repo_root), hyg_cfg, today))
+        all_violations.extend(check_file(f, _norm(f, repo_root), hyg_cfg, today, profile=profile))
 
-    if all_violations:
-        print(f"FAIL [comments-hygiene]: {len(all_violations)} violation(s) across {len(files)} file(s):\n")
-        for v in all_violations:
+    errors = [v for v in all_violations if v.severity == "error"]
+    warns = [v for v in all_violations if v.severity == "warn"]
+
+    if warns:
+        print(f"WARN [comments-hygiene:{profile}]: {len(warns)} advisory notice(s) across {len(files)} file(s):\n")
+        for v in warns:
+            print(f"  {v.path}:{v.line} [{v.rule}] {v.message}")
+            print(f"    -> Suggestion: {v.remediation}\n")
+
+    if errors:
+        print(f"FAIL [comments-hygiene:{profile}]: {len(errors)} violation(s) across {len(files)} file(s):\n")
+        for v in errors:
             print(f"  {v.path}:{v.line} [{v.rule}] {v.message}")
             print(f"    -> Remediation: {v.remediation}\n")
         return 1
 
-    print(f"OK [comments-hygiene]: 0 violations ({len(files)} file(s) scanned).")
+    print(f"OK [comments-hygiene:{profile}]: 0 errors, {len(warns)} warning(s) ({len(files)} file(s) scanned).")
     return 0
 
 

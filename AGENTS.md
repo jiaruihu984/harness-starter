@@ -5,33 +5,24 @@
 ## Point-and-Start Rule (New / Blank Repos)
 If pointed at this template from another repository, **bootstrap first** (`scripts/bootstrap.{ps1,sh}`, activate `.githooks`, run `/new-project`) so mechanical gates and hooks actually run—never rely on passive reading alone.
 
-## Operating Philosophy (Inverted Trust Pyramid — `@poteto` / Harness Engineering)
-1. **Path & Architecture Boundaries** — Directory and filename conventions encode isolation; make the shortest path the safe path.
-2. **Mechanical Sensors (Types / Lint / AST / Git Hooks / CI)** — Anything corrected twice becomes a mechanical check (`/correct`).
-3. **Review Proof, Not Code** — Never report done from a green build; attach real command output, tests, or live verification artifacts.
-4. **Concise Maps & Named Principles** — Steer with `.harness/principles.md` (every cited principle must name the decision it changed).
+## Light-Touch Cadence (`@poteto` Real Daily Workflow — Do Not Over-Constrain)
+- **Fast Path (small/obvious edits & prototypes)**: Just implement cleanly and run real verification proof. Do **NOT** force `/reframe-spec`, multi-agent ceremonies, 6-layer folder splits on small tools, or full `/aicr` scorecards on tiny changes.
+- **Full Path (cross-module features, persistence/auth/concurrency, team PRs)**: Use `/playbook` → `/reframe-spec` (or runnable prototype) → `/no-comments` → `/aicr` + `scripts/local-gate.{ps1,sh}` → CI + Owner.
+- **Start small, grow via `/correct`**: Highest-ROI Day-1 move is `/create-verification-skill` (let AI verify live). Switch `harness/config.json: profile` between `lean` (prototypes), `standard` (default: hard boundaries block, size/TODO warn), and `strict` (high-volume prod repos).
 
-## Engineering Decision & Subagent Discipline (`.harness/engineering-workflow.md`)
-- **Problem Variant First**: Identify the classic CS/systems problem variant & proven pattern before inventing custom logic.
-- **Reuse Proven Open-Source First**: Search mature maintained libraries/SDKs before writing non-trivial infra; never reinvent wheels needlessly.
-- **Fit-for-Scale Engineering**: Match actual project tier (Personal / Team / High-Scale) — ban BOTH 100k-QPS over-engineering AND brittle toy shortcuts.
-- **Modern Mainstream Stack Only**: Verify latest stable versions against live docs/registries; zero obsolete tech (`STACK-OBS-01/02`).
-- **Subagent Discipline**: Use subagents for heavy read-only exploration, Author ≠ Reviewer audits, `/swarm`, and `/arena`; isolate parallel writers in separate worktrees/files; require 4-field delegation contracts.
-
-## Self-Explaining Path Isolation (`check_architecture.py` & `check_comments_and_hygiene.py`)
-```text
-contracts/ (0 I/O) < primitives/ (audited sinks) < domain/ (pure) < store/ < features/<x>/{public.*, internal/} < entrypoints/
-```
-- `*.client.*`/`client/`/`renderer/` ↔ `*.server.*`/`server/`/`main-process/`: isolated (`ARCH-BOUNDARY-01`); `*.pure.*`/`contracts/`/`domain/`: 0 I/O (`ARCH-PURE-01`).
-- Never import another feature's `internal/` (`ARCH-INTERNAL-01`); no `utils`/`helpers`/`misc` (`ARCH-NAME-01`); ≤400 lines/file (`ARCH-SIZE-01`).
-- No unlinked `TODO`/`HACK`/`workaround`, bare `# noqa`/`@ts-ignore`/`eslint-disable`, TS `any`, or dead code (`INV-09`); escape hatches expire (`until:YYYY-MM-DD -- <reason>`).
+## Inverted Trust Pyramid & Decision Discipline (`.harness/engineering-workflow.md`)
+1. **Path & Architecture Boundaries** (`contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; rules activate only for paths you actually create).
+2. **Mechanical Sensors** (`pre-commit` blocks P0 safety/boundaries/obsolete stacks fast; `pre-push`/`local-gate`/CI runs full hygiene + tests).
+3. **Review Proof, Not Code** — Never claim done from a green build; attach real command output, tests, or live verification artifacts.
+4. **Engineering Hygiene** — Identify canonical problem variants first; reuse mature open-source before rolling custom infra; match real scale (no 100k-QPS over-engineering, no brittle toy hacks); verify current stable stack (`STACK-OBS-01/02`); isolate parallel writing subagents and keep Author ≠ Reviewer.
 
 ## Progressive Disclosure Map
-- **Workflow & Subagent Rules**: `.harness/engineering-workflow.md` | **24 Named Principles**: `.harness/principles.md`
+- **Workflow & Subagent Rules**: `.harness/engineering-workflow.md` | **24 Steer-by-Name Principles**: `.harness/principles.md`
 - **Task Playbooks (6)**: `.harness/playbooks/` | **Invariants & Boundaries**: `.harness/invariants.md`, `.harness/boundaries.md`
 - **Self-Evolving Pitfalls**: `.harness/pitfalls/01..08`, `.harness/evolution-log.md` | **Strict Configs & Skeletons**: `configs/`, `templates/`
 
-## 4-Stage Acceptance Flow & Commands
-1. **Scope** (`/playbook`, `/understand`, `/reframe-spec`) → 2. **Build** (`/tdd`, `/no-comments`, `.githooks/pre-commit`, `verify-<app>`) → 3. **Gate** (`/aicr` ≥85 0 P0/P1 + `scripts/local-gate.{ps1,sh}`) → 4. **CI & Owner** (`ci-gate.yml`, `CODEOWNERS`, `/correct`).
-- **Skills** (`.agents/skills/` & `.claude/skills/`): `playbook`, `understand`, `reframe-spec`, `new-project`, `tdd`, `no-comments`, `horizontal-sweep`, `no-prose`, `create-verification-skill`, `blast-radius`, `benchmark-checklist`, `aicr`, `correct`, `evolve-rule`.
+## Verification & Skills
+- **Pre-push gate**: `.\scripts\local-gate.ps1` (Windows) | `./scripts/local-gate.sh` (Unix)
+- **Daily 3 skills**: `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
+- **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `reframe-spec`, `tdd`, `no-comments`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
 - **Hard Ground Rules**: Never read/print/commit `.env` or secrets; never merge on your own unverified verdict.

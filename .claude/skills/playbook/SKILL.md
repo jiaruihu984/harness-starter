@@ -5,7 +5,7 @@ description: Front-door task router inspired by @poteto's poteto-mode. Routes in
 
 # Playbook Router
 
-Use this skill as the default entry point for multi-step engineering tasks.
+Use this skill as the default entry point for **non-trivial, multi-step engineering tasks**. For small, obvious edits or quick throwaway prototypes, use the **Fast Path** (implement directly + run real verification proof — skip ceremony).
 
 ## Step 1 — Load Principles, Workflow Rules & Match the Task
 1. Skim `.harness/principles.md` and `.harness/engineering-workflow.md` (problem-variant first, open-source reuse, fit-for-scale, modern mainstream stack, and subagent delegation rules). Whenever a principle changes a concrete decision, state the principle name AND the decision it changed.
