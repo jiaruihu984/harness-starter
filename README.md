@@ -77,7 +77,7 @@ Stage 4: CI/CD + Module Owner   (ci-gate.yml + CODEOWNERS + /correct / /evolve-r
 
 ---
 
-## 3. Quick Start
+## 4. Quick Start
 
 ### Option A — Create a brand-new repository from this template
 Click **Use this template** on GitHub, then activate git hooks and verify:
@@ -105,17 +105,20 @@ git config core.hooksPath .githooks
 ./scripts/bootstrap.sh /path/to/your-repo --scaffold fullstack
 ```
 
-Then run `/new-project` with your AI agent on Day 1 to encode your stack's top 5–10 AI failure modes into lint rules and generate a project-local `verify-<app>` skill.
+Then simply tell your AI agent in plain words:
+> *"我想做一个 XXX，带我走 `/kickoff` 从 0 启动。"*
+
+`/kickoff` guides you step-by-step through scoping your MVP, checking open-source reuse, picking a modern stable stack (plus optional clickable prototypes), slicing into vertical milestones, and running `/new-project` + `verify-<app>` automatically.
 
 ### Option C — Point your AI agent at this repo in a fresh folder
 Tell your agent:
-> *"Bootstrap `https://github.com/jiaruihu984/harness-starter` into this repo (activate `.githooks`, run `local-gate` and `/new-project`), then follow `AGENTS.md` and `.harness/engineering-workflow.md` to build X."*
+> *"Bootstrap `https://github.com/jiaruihu984/harness-starter` into this repo (activate `.githooks`, run `local-gate`), then lead me through `/kickoff` to build X."*
 
 *(Never just ask the agent to "read it mentally" — bootstrapping installs the physical `.githooks/pre-commit`, AST checks, and dual skills so guardrails actually execute.)*
 
 ---
 
-## 4. What's Inside
+## 5. What's Inside
 
 - **Concise Entry Contracts**: [`AGENTS.md`](AGENTS.md) (≤80 lines), [`CLAUDE.md`](CLAUDE.md) (≤40 lines), [`.cursor/rules/harness.mdc`](.cursor/rules/harness.mdc)
 - **Engineering Decision, Zero-Code-Reading & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering, Modern Mainstream Stack Only, Subagent Delegation/Isolation, Anti-Reward-Hacking Test Integrity, Irreversible/Paid Action Gate, Single-Source Contracts, and Reproducible `.env.example`/Lockfile Discipline.
@@ -126,8 +129,8 @@ Tell your agent:
 - **Self-Explaining Skeletons** ([`templates/`](templates/)): runnable `python-skeleton/` and `ts-skeleton/` demonstrating every boundary cleanly
 - **Self-Evolving Knowledge Base** ([`.harness/`](.harness/)):
   - `principles.md` (24 steer-by-name principles) · `playbooks/` (7 structured playbooks incl. `multi-slice.md` Matcha coordinator) · `memory/` (cross-session Markdown memory) · `ratchet-baseline.json` · `invariants.md` · `boundaries.md` · `pitfalls/01..08` · `evolution-log.md` · `templates/`
-- **16 Dual-Synced Skills** (`.agents/skills/` & `.claude/skills/`):
-  - `playbook` · `understand` · `sharpen` · `reframe-spec` · `new-project` · `tdd` · `no-comments` · `weed` · `horizontal-sweep` · `no-prose` · `create-verification-skill` · `blast-radius` · `benchmark-checklist` · `aicr` · `correct` · `evolve-rule`
+- **17 Dual-Synced Skills** (`.agents/skills/` & `.claude/skills/`):
+  - `kickoff` · `playbook` · `understand` · `sharpen` · `reframe-spec` · `new-project` · `tdd` · `no-comments` · `weed` · `horizontal-sweep` · `no-prose` · `create-verification-skill` · `blast-radius` · `benchmark-checklist` · `aicr` · `correct` · `evolve-rule`
 
 ---
 

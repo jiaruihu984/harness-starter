@@ -2,8 +2,9 @@
 
 > **Keep under 80 lines.** Progressive-disclosure map only — enforce rules in paths, types, lints, and hooks, not long prose (`/no-prose`).
 
-## Point-and-Start Rule (New / Blank Repos)
-If pointed at this template from another repository, **bootstrap first** (`scripts/bootstrap.{ps1,sh}`, activate `.githooks`, run `/new-project`) so mechanical gates and hooks actually run—never rely on passive reading alone.
+## Point-and-Start & Zero-to-One Entry Rule
+- **New/blank repo pointed here**: Bootstrap first (`scripts/bootstrap.{ps1,sh}`, activate `.githooks`) so mechanical gates and hooks actually run—never rely on passive reading alone.
+- **Starting from a rough idea ("我想做一个...", "从 0 启动")**: Automatically enter **`/kickoff`** — guide the user in plain language through Step 1 (MVP cut, scale tier, observable done criteria) → Step 2 (open-source check, modern stack, optional prototypes) → Step 3 (vertical slices) BEFORE writing production code.
 
 ## Light-Touch Cadence (`@poteto` Real Daily Workflow — Do Not Over-Constrain)
 - **Fast Path (small/obvious edits & prototypes)**: Just implement cleanly and run real verification proof. Do **NOT** force `/reframe-spec`, multi-agent ceremonies, 6-layer folder splits on small tools, or full `/aicr` scorecards on tiny changes.
@@ -24,7 +25,7 @@ If pointed at this template from another repository, **bootstrap first** (`scrip
 
 ## Verification & Skills
 - **Pre-push gate**: `.\scripts\local-gate.ps1` (Windows) | `./scripts/local-gate.sh` (Unix)
-- **Daily 3 skills**: `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
+- **Daily 4 skills**: `kickoff` (guided 0→1 idea-to-MVP launch), `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
 - **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `sharpen`, `reframe-spec`, `tdd`, `no-comments`, `weed`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
 - **Hard Ground Rules (Zero-Code-Reading Owner Contract)**:
   - **No Test Cheating (`TEST-CHEAT-01/02`)**: Never weaken/skip/delete failing tests or mock core logic to pass; highlight any modified test at the top of your summary.

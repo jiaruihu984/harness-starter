@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Harness Workspace Rules (Auto-Loaded)
 
-1. **Read the workspace map first**: `AGENTS.md`, `.harness/engineering-workflow.md`, `.harness/invariants.md`, `.harness/boundaries.md`, and `.harness/principles.md`.
+1. **Read the workspace map first**: `AGENTS.md`, `.harness/engineering-workflow.md`, `.harness/invariants.md`, `.harness/boundaries.md`, and `.harness/principles.md`. If the user starts a brand-new idea from scratch ("我想做一个...", "从 0 启动"), automatically guide them step-by-step via `/kickoff` BEFORE writing production code.
 2. **Design & Stack Discipline**:
    - Identify what classic engineering problem this is a variant of before designing ad-hoc solutions.
    - Reuse mature, actively maintained open-source libraries/SDKs before hand-rolling non-trivial infra.

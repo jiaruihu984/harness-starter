@@ -6,6 +6,7 @@ Read `AGENTS.md` and `.harness/engineering-workflow.md` first — they are the c
 - Windows: `.\scripts\local-gate.ps1` | Unix: `./scripts/local-gate.sh`
 - Git pre-commit/pre-push hooks: `.githooks/` (`git config core.hooksPath .githooks`)
 - If pointed at this template from a new repo, run `scripts/bootstrap.{ps1,sh}` FIRST so hooks and sensors actually execute.
+- When the user starts from a rough idea ("我想做一个...", "从 0 启动"), automatically lead them through `/kickoff` (MVP cut → OSS & modern stack → vertical slices) before writing production code.
 
 ## Non-Negotiable Defaults
 1. **Paths enforce isolation**: `contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; no `utils`/`helpers` files; ≤400 lines/file.

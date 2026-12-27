@@ -17,7 +17,8 @@ Use this skill as the default entry point for **non-trivial, multi-step engineer
    - **Preparing branch for PR / CI / owner review** → `opening-a-pr.md`
    - **Large 3+ independent-slice task (Coordinator ≠ Coder)** → `multi-slice.md`
    - **Unattended / overnight / multi-iteration loop** → `autonomous-run.md`
-   - **Day-1 bootstrap of a new codebase/stack** → invoke `new-project` skill first.
+   - **Starting a brand-new project from a rough idea ("我想做一个...")** → invoke `kickoff` skill first (guided Step 1→3 before coding).
+   - **Day-1 stack guardrail setup (after scope is decided)** → invoke `new-project` skill.
 
 ## Step 2 — Lock the Prompt Contract
 Before editing code, confirm these 4 items (infer from codebase when unambiguous; never block on reversible details):
