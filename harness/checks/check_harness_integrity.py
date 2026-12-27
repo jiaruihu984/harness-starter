@@ -45,7 +45,11 @@ def main() -> int:
     for req in (
         ".harness/invariants.md",
         ".harness/boundaries.md",
+        ".harness/principles.md",
         ".harness/evolution-log.md",
+        ".harness/playbooks/bug-fix.md",
+        ".harness/playbooks/feature.md",
+        ".githooks/pre-commit",
         ".github/CODEOWNERS",
         ".github/PULL_REQUEST_TEMPLATE.md",
     ):

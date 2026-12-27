@@ -3,25 +3,68 @@
     "AGENTS.md": 80,
     "CLAUDE.md": 40
   },
+  "architecture": {
+    "roots": ["src", "web/src", "frontend/src", "obsidian-plugin/src", "packages"],
+    "ignore_globs": [
+      "**/__pycache__/**",
+      "**/.venv/**",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/migrations/**",
+      "**/tests/**",
+      "**/*.test.*",
+      "**/*.spec.*"
+    ],
+    "layer_order": ["contracts", "primitives", "domain", "store", "features", "entrypoints"],
+    "banned_filenames": ["utils", "util", "helpers", "helper", "common", "misc", "temp", "stuff"],
+    "max_source_lines": 400,
+    "allowed_paths": {
+      "ARCH-NAME-01": [],
+      "ARCH-SIZE-01": [],
+      "ARCH-INTERNAL-01": [],
+      "ARCH-BOUNDARY-01": [],
+      "ARCH-PURE-01": [],
+      "ARCH-LAYER-01": []
+    }
+  },
+  "hygiene": {
+    "roots": ["src", "web/src", "frontend/src", "obsidian-plugin/src", "packages"],
+    "ignore_globs": [
+      "**/__pycache__/**",
+      "**/.venv/**",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/build/**",
+      "**/migrations/**",
+      "**/tests/**",
+      "**/*.test.*",
+      "**/*.spec.*"
+    ],
+    "require_allow_expiry": true,
+    "commented_code_streak": 3,
+    "allowed_paths": {}
+  },
   "python": {
     "roots": ["src", "scripts"],
     "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/migrations/**", "**/tests/**"],
     "allowed_paths": {
-      "PY-DB-01": ["store/pinned.py", "store/db.py", "store/locks.py"],
-      "PY-FILE-01": ["store/atomic_io.py", "file_lock.py", "scripts/bootstrap"],
+      "PY-DB-01": ["primitives/pinned_db.py", "store/pinned.py", "store/db.py", "store/locks.py"],
+      "PY-FILE-01": ["primitives/atomic_io.py", "store/atomic_io.py", "file_lock.py", "scripts/bootstrap"],
       "PY-SEC-01": [],
       "PY-NET-01": [],
-      "PY-ERR-01": []
+      "PY-ERR-01": [],
+      "PY-TIME-01": []
     },
     "forbidden_imports": [
       {
         "from_glob": "*/store/*",
-        "ban_prefixes": ["service.", "api.", "routes_", "ui."],
-        "remediation": "Lower-layer store modules must not import upper service/route layers. Pass predicates or data down from the caller instead (see .harness/boundaries.md)."
+        "ban_prefixes": ["service.", "api.", "routes_", "ui.", "entrypoints."],
+        "remediation": "Lower-layer store modules must not import upper service/route/entrypoint layers. Pass predicates or data down from the caller instead (see .harness/boundaries.md)."
       },
       {
         "from_glob": "*/contracts/*",
-        "ban_prefixes": ["store.", "service.", "sqlalchemy", "psycopg", "httpx", "requests"],
+        "ban_prefixes": ["primitives.", "domain.", "store.", "features.", "entrypoints.", "service.", "sqlalchemy", "psycopg", "httpx", "requests"],
         "remediation": "Contract/schema modules must stay pure data definitions with zero I/O or adapter imports (see .harness/boundaries.md)."
       }
     ]
@@ -30,17 +73,19 @@
     "roots": ["frontend/src", "web/src", "obsidian-plugin/src", "packages"],
     "ignore_globs": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"],
     "allowed_paths": {
-      "TS-XSS-01": ["safe-markdown.ts", "sanitize.ts"],
-      "TS-XSS-02": ["safe-markdown.ts"],
-      "TS-STORE-01": ["store.ts", "persistence.ts", "main.ts"],
-      "TS-UI-01": ["notice.ts", "ew-notice.ts", "scope.ts"],
-      "TS-ASYNC-01": ["scope.ts", "timers.ts"]
+      "TS-XSS-01": ["primitives/safe-markdown.ts", "safe-markdown.ts", "sanitize.ts"],
+      "TS-XSS-02": ["primitives/safe-markdown.ts", "safe-markdown.ts"],
+      "TS-STORE-01": ["primitives/serialized-store.ts", "store.ts", "persistence.ts", "main.ts"],
+      "TS-UI-01": ["primitives/async-scope.ts", "notice.ts", "ew-notice.ts", "scope.ts"],
+      "TS-ASYNC-01": ["primitives/async-scope.ts", "scope.ts", "timers.ts"],
+      "TS-TYPE-01": [],
+      "TS-LOG-01": ["primitives/logger.ts", "logger.ts"]
     },
     "forbidden_imports": [
       {
         "from_glob": "*/domain/*",
-        "ban_substrings": ["/ui/", "/views/", "obsidian", "react-dom"],
-        "remediation": "Pure domain modules must not import UI frameworks or view layers. Pass callbacks or ports instead (see .harness/boundaries.md)."
+        "ban_substrings": ["/ui/", "/views/", "/store/", "/entrypoints/", "obsidian", "react-dom"],
+        "remediation": "Pure domain modules must not import UI frameworks, store adapters, or view layers. Pass callbacks or ports instead (see .harness/boundaries.md)."
       }
     ]
   }

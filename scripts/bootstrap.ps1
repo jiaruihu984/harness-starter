@@ -1,27 +1,33 @@
 #!/usr/bin/env pwsh
 <#
 .SYNOPSIS
-  Install harness-starter non-destructively into an existing repository.
+  Install harness-starter non-destructively into an existing or new repository.
   Existing files are preserved unless -Force is specified.
+  Optional -Scaffold python|ts|fullstack materializes self-explaining directory skeletons + strict lint configs.
 #>
 param(
     [Parameter(Mandatory = $true)]
     [string]$Target,
+    [ValidateSet("none", "python", "ts", "fullstack")]
+    [string]$Scaffold = "none",
     [switch]$Force
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
 $srcRoot = Split-Path -Parent $PSScriptRoot
+if (-not (Test-Path $Target)) { New-Item -ItemType Directory -Force -Path $Target | Out-Null }
 $dstRoot = (Resolve-Path $Target).Path
 
 $items = @(
     "AGENTS.md",
     "CLAUDE.md",
     ".cursor/rules/harness.mdc",
+    ".githooks",
     ".harness",
     ".agents/skills",
     ".claude/skills",
+    "configs",
     "harness",
     "scripts/local-gate.ps1",
     "scripts/local-gate.sh",
@@ -33,34 +39,65 @@ $items = @(
 $copied = 0
 $skipped = 0
 
-function Copy-Safe([string]$rel) {
-    $src = Join-Path $srcRoot $rel
-    $dst = Join-Path $dstRoot $rel
-    if (Test-Path $src -PathType Container) {
-        Get-ChildItem -Path $src -Recurse -File | Where-Object {
-            $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and $_.Extension -ne '.pyc'
-        } | ForEach-Object {
-            $subRel = $_.FullName.Substring($srcRoot.Length + 1)
-            Copy-Safe $subRel
-        }
-        return
-    }
+function Copy-FileSafe([string]$srcFile, [string]$dstRel) {
+    $dst = Join-Path $dstRoot $dstRel
     if ((Test-Path $dst) -and -not $Force) {
-        Write-Host "  [skip] $rel (already exists; pass -Force to overwrite)" -ForegroundColor Yellow
+        Write-Host "  [skip] $dstRel (already exists; pass -Force to overwrite)" -ForegroundColor Yellow
         $script:skipped++
         return
     }
     $parent = Split-Path -Parent $dst
     if (-not (Test-Path $parent)) { New-Item -ItemType Directory -Force -Path $parent | Out-Null }
-    Copy-Item -Path $src -Destination $dst -Force
-    Write-Host "  [copy] $rel" -ForegroundColor Green
+    Copy-Item -Path $srcFile -Destination $dst -Force
+    Write-Host "  [copy] $dstRel" -ForegroundColor Green
     $script:copied++
 }
 
-Write-Host "Bootstrapping harness into $dstRoot ..." -ForegroundColor Cyan
-foreach ($item in $items) { Copy-Safe $item }
+function Copy-TreeSafe([string]$srcBase, [string]$dstPrefix = "") {
+    if (Test-Path $srcBase -PathType Container) {
+        Get-ChildItem -Path $srcBase -Recurse -File | Where-Object {
+            $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and $_.Extension -ne '.pyc'
+        } | ForEach-Object {
+            $subRel = $_.FullName.Substring($srcBase.Length + 1)
+            $dstRel = if ($dstPrefix) { Join-Path $dstPrefix $subRel } else { $subRel }
+            Copy-FileSafe $_.FullName $dstRel
+        }
+    } elseif (Test-Path $srcBase -PathType Leaf) {
+        Copy-FileSafe $srcBase $dstPrefix
+    }
+}
+
+Write-Host "Bootstrapping harness into $dstRoot (scaffold=$Scaffold) ..." -ForegroundColor Cyan
+foreach ($item in $items) {
+    $fullSrc = Join-Path $srcRoot $item
+    if (Test-Path $fullSrc -PathType Container) {
+        Copy-TreeSafe $fullSrc $item
+    } elseif (Test-Path $fullSrc -PathType Leaf) {
+        Copy-FileSafe $fullSrc $item
+    }
+}
+
+if ($Scaffold -eq "python" -or $Scaffold -eq "fullstack") {
+    Copy-TreeSafe (Join-Path $srcRoot "templates/python-skeleton") ""
+    Copy-FileSafe (Join-Path $srcRoot "configs/ruff.toml") "ruff.toml"
+    Copy-FileSafe (Join-Path $srcRoot "configs/pyrightconfig.json") "pyrightconfig.json"
+}
+if ($Scaffold -eq "ts" -or $Scaffold -eq "fullstack") {
+    $tsDest = if ($Scaffold -eq "fullstack") { "web" } else { "web" }
+    Copy-TreeSafe (Join-Path $srcRoot "templates/ts-skeleton") $tsDest
+    Copy-FileSafe (Join-Path $srcRoot "configs/eslint.config.mjs") (Join-Path $tsDest "eslint.config.mjs")
+    Copy-FileSafe (Join-Path $srcRoot "configs/tsconfig.strict.json") (Join-Path $tsDest "tsconfig.json")
+}
+
+# Activate physical git hooks automatically when inside a git repo
+if (Test-Path (Join-Path $dstRoot ".git")) {
+    git -C $dstRoot config core.hooksPath .githooks
+    Write-Host "  [hook] Activated git core.hooksPath = .githooks" -ForegroundColor Cyan
+}
+
 Write-Host "`nDone: $copied file(s) copied, $skipped skipped." -ForegroundColor Cyan
 Write-Host "Next steps:"
 Write-Host "  1. Edit harness/config.json (set your source roots & layer rules)."
 Write-Host "  2. Edit .github/CODEOWNERS (assign module owners)."
 Write-Host "  3. Run .\scripts\local-gate.ps1 to verify everything is green."
+Write-Host "  4. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

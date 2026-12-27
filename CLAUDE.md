@@ -1,20 +1,16 @@
 # CLAUDE.md
 
-Read `AGENTS.md` first — it is the canonical map for this repository.
+Read `AGENTS.md` first — it is the canonical repository map and operating contract.
 
 ## Quick Verification Gate
-
 - Windows: `.\scripts\local-gate.ps1`
 - Unix: `./scripts/local-gate.sh`
-- Integrity + AST checks:
-  - `python harness/checks/check_harness_integrity.py`
-  - `python harness/checks/check_python_invariants.py`
-  - `node harness/checks/check_ts_invariants.mjs`
+- Git pre-commit/pre-push hooks: `.githooks/` (`git config core.hooksPath .githooks`)
 
-## Workflow Defaults
-
-1. Non-trivial tasks start with `/reframe-spec` (align scope & acceptance criteria before editing).
-2. Bug fixes require a failing reproduction test first + a sibling-callsite grep across the repo.
-3. Before pushing any MR/PR, run `/aicr` (local big-tech scored review) and pass `local-gate`.
-4. Every confirmed L0/L1 bug graduates via `/evolve-rule` into `.harness/pitfalls/` and a mechanical check.
-5. Never read or commit `.env` or secret material; keep `AGENTS.md` and `CLAUDE.md` minimal.
+## Non-Negotiable Defaults (`@poteto` + Harness Engineering)
+1. **Paths enforce isolation**: `contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; keep `*.client.*` / `*.server.*` / `*.pure.*` separated; no `utils`/`helpers` files; ≤400 lines/file.
+2. **Route via `/playbook`**: Restate goals first (`/understand`); write failing repro before fixing (`/tdd`); run `/horizontal-sweep` on bugfixes.
+3. **Clean before commit**: Run `/no-comments` (no workaround comments, bare suppressions, TS `any`, or dead code); escape hatches require `until:YYYY-MM-DD -- <reason>`.
+4. **Review Proof, Not Code**: Run `/aicr` (independent proof-filtered review, `APPROVE` ≥85, 0 P0/P1) and pass `local-gate` before pushing narrow PRs.
+5. **Encode repeated lessons in structure**: Fix recurring bug classes at Architecture > Type/Lint > Test via `/correct` or `/evolve-rule`.
+6. Never read, print, or commit `.env` or secrets; keep `AGENTS.md` ≤80 lines and `CLAUDE.md` ≤40 lines.

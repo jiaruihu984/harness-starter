@@ -1,0 +1,43 @@
+# Strict Ruff configuration for AI-agent-friendly Python repos (@poteto / harness-starter)
+# Copy to repository root as `ruff.toml` (or merge into `pyproject.toml` under `[tool.ruff]`).
+
+target-version = "py311"
+line-length = 100
+
+[lint]
+select = [
+  "E", "W", "F",   # pycodestyle & pyflakes
+  "I",             # import sorting
+  "UP",            # pyupgrade
+  "B",             # flake8-bugbear
+  "BLE",           # blind-except (ban bare `except Exception:`)
+  "S",             # bandit security rules (shell=True, eval, unsafe YAML/pickle)
+  "DTZ",           # timezone-aware datetime enforcement
+  "C90",           # McCabe cyclomatic complexity cap
+  "ERA",           # eradicate commented-out dead code
+  "PTH",           # pathlib discipline
+  "TRY",           # exception-handling hygiene
+  "ASYNC",         # async blocking/lifecycle bug prevention
+  "SIM",           # simplify redundant branches
+  "RET",           # clean return paths
+  "ARG",           # unused function arguments
+  "TID",           # tidy imports + banned-api guardrails
+]
+ignore = [
+  "TRY003",        # allow informative exception messages inline
+]
+
+[lint.mccabe]
+max-complexity = 12
+
+[lint.flake8-tidy-imports.banned-api]
+"os.system".msg = "Banned shell execution (PY-SEC-01). Use subprocess.run([exe, *args], shell=False, timeout=...)."
+"os.popen".msg = "Banned shell execution (PY-SEC-01). Use subprocess.run([exe, *args], shell=False, timeout=...)."
+"requests.get".msg = "Use the repo's shared HTTP primitive with explicit timeouts and SSRF checks (PY-NET-01)."
+"requests.post".msg = "Use the repo's shared HTTP primitive with explicit timeouts and SSRF checks (PY-NET-01)."
+"urllib.request.urlopen".msg = "Use the repo's shared HTTP primitive with explicit timeouts and SSRF checks (PY-NET-01)."
+"datetime.datetime.utcnow".msg = "Naive UTC datetime is banned (PY-TIME-01). Use datetime.now(timezone.utc)."
+
+[lint.per-file-ignores]
+"tests/**/*.py" = ["S101", "ARG", "DTZ"]
+"**/primitives/**/*.py" = ["TID251"]

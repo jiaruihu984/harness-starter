@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Self-test suite for harness mechanical sensors (positive + negative fixtures).
+"""Self-test suite for all harness mechanical sensors (positive + negative fixtures).
 
-Proves empirically that:
-  1. Every Python AST rule catches deliberate violations AND rejects bare `harness-allow`.
-  2. Every TypeScript rule catches deliberate violations AND rejects bare `harness-allow`.
-  3. Clean code and justified `harness-allow: <RULE> -- <reason>` pass with 0 false positives.
-  4. `check_harness_integrity.py` passes on this repository.
+Proves empirically ("a check you've never seen fail proves nothing"):
+  1. Every Python AST rule (including PY-TIME-01) catches deliberate violations & bad allows.
+  2. Every TypeScript rule (including TS-TYPE-01, TS-LOG-01) catches deliberate violations & bad allows.
+  3. Path-based architecture checker catches ARCH-NAME-01, ARCH-SIZE-01, ARCH-INTERNAL-01,
+     ARCH-BOUNDARY-01 (client<->server), ARCH-PURE-01, and ARCH-LAYER-01.
+  4. Comment/hygiene checker catches HYG-CMT-01, HYG-SUP-01, HYG-ANY-01, HYG-DEAD-01,
+     and expired/missing-expiry HYG-EXP-01.
+  5. Clean starter skeletons (`templates/python-skeleton`, `templates/ts-skeleton`) pass ALL sensors.
+  6. `check_harness_integrity.py` passes on this repository.
 """
 from __future__ import annotations
 
@@ -17,6 +21,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[2]
 PY_CHECK = ROOT / "harness" / "checks" / "check_python_invariants.py"
 TS_CHECK = ROOT / "harness" / "checks" / "check_ts_invariants.mjs"
+ARCH_CHECK = ROOT / "harness" / "checks" / "check_architecture.py"
+HYG_CHECK = ROOT / "harness" / "checks" / "check_comments_and_hygiene.py"
 INT_CHECK = ROOT / "harness" / "checks" / "check_harness_integrity.py"
 
 
@@ -28,12 +34,12 @@ def test_python_rules() -> None:
     with tempfile.TemporaryDirectory() as tmp:
         base = Path(tmp)
         (base / "store").mkdir()
-        (base / "contracts").mkdir()
 
         bad_store = base / "store" / "bad.py"
         bad_store.write_text(
             "import service.routes\n"
             "import os, subprocess, requests\n"
+            "from datetime import datetime\n"
             "from pathlib import Path\n\n"
             "def f(pool, path):\n"
             "    with pool.connection() as c:\n"
@@ -43,6 +49,7 @@ def test_python_rules() -> None:
             "    subprocess.run('dir', shell=True)\n"
             "    subprocess.run(['cmd.exe', '/c', 'dir'])\n"
             "    requests.get('https://example.com')\n"
+            "    _t = datetime.now()\n"
             "    try:\n"
             "        1 / 0\n"
             "    except Exception:\n"
@@ -58,6 +65,7 @@ def test_python_rules() -> None:
             "[PY-FILE-01]",
             "[PY-SEC-01]",
             "[PY-NET-01]",
+            "[PY-TIME-01]",
             "[PY-ERR-01]",
             "[PY-FILE-01:BAD-ALLOW]",
         ):
@@ -66,13 +74,15 @@ def test_python_rules() -> None:
         good = base / "good.py"
         good.write_text(
             "import subprocess, requests\n"
+            "from datetime import datetime, timezone\n"
             "from pathlib import Path\n\n"
             "def f(pinned, pool, path):\n"
             "    with pinned.connection(pool) as c:\n"
             "        pass\n"
             "    subprocess.run(['python', '--version'], shell=False, timeout=5)\n"
             "    requests.get('https://example.com', timeout=10)\n"
-            "    Path(path).write_text('ok')  # harness-allow: PY-FILE-01 -- writing test fixture only\n"
+            "    _t = datetime.now(timezone.utc)\n"
+            "    Path(path).write_text('ok')  # harness-allow: PY-FILE-01 until:2099-12-31 -- writing test fixture only\n"
             "    try:\n"
             "        1 / 0\n"
             "    except ZeroDivisionError:\n"
@@ -91,12 +101,14 @@ def test_ts_rules() -> None:
         bad_ts = base / "domain" / "bad.ts"
         bad_ts.write_text(
             "import { Modal } from 'obsidian';\n"
-            "export function render(el: HTMLElement, plugin: any, md: string) {\n"
+            "export function render(el: HTMLElement, plugin: unknown, md: string) {\n"
             "  el.innerHTML = md;\n"
             "  MarkdownRenderer.render(null, md, el);\n"
             "  plugin.saveData({});\n"
             "  ewNotice('hi');\n"
             "  setInterval(() => {}, 1000);\n"
+            "  const parsed = JSON.parse(md) as { ok: boolean };\n"
+            "  console.log(parsed);\n"
             "  el.outerHTML = 'x'; // harness-allow: TS-XSS-01\n"
             "}\n",
             encoding="utf-8",
@@ -110,24 +122,139 @@ def test_ts_rules() -> None:
             "[TS-STORE-01]",
             "[TS-UI-01]",
             "[TS-ASYNC-01]",
+            "[TS-TYPE-01]",
+            "[TS-LOG-01]",
             "[TS-XSS-01:BAD-ALLOW]",
         ):
             assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
 
         good_ts = base / "good.ts"
         good_ts.write_text(
-            "// Comments mentioning .innerHTML = or setInterval() must not trigger false positives\n"
-            "export function ok(el: HTMLElement, scope: any) {\n"
+            "// Comments mentioning .innerHTML = or setInterval() or console.log() must not trigger\n"
+            "export function ok(el: HTMLElement, scope: { notice: (m: string) => void }, raw: string) {\n"
             "  el.textContent = 'safe';\n"
             "  scope.notice('safe');\n"
-            "  const t = setInterval(() => {}, 1000);\n"
+            "  const parsed: unknown = JSON.parse(raw);\n"
+            "  const t = setInterval(() => { void parsed; }, 1000);\n"
             "  clearInterval(t);\n"
-            "  el.innerHTML = ''; // harness-allow: TS-XSS-01 -- clearing trusted empty container\n"
+            "  el.innerHTML = ''; // harness-allow: TS-XSS-01 until:2099-12-31 -- clearing trusted empty container\n"
             "}\n",
             encoding="utf-8",
         )
         res_ok = _run(["node", str(TS_CHECK), "--roots", str(good_ts)])
         assert res_ok.returncode == 0, f"Expected good.ts to pass, got:\n{res_ok.stdout}\n{res_ok.stderr}"
+
+
+def test_architecture_rules() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        for rel in (
+            "src/features/billing",
+            "src/features/auth/internal",
+            "src/entrypoints",
+            "src/domain",
+            "src/store",
+        ):
+            (base / rel).mkdir(parents=True)
+
+        # 1. ARCH-NAME-01 junk drawer
+        (base / "src" / "utils.py").write_text("X = 1\n", encoding="utf-8")
+        # 2. ARCH-SIZE-01 god file (>400 lines)
+        (base / "src" / "huge_module.py").write_text("\n".join(f"X_{i} = {i}" for i in range(420)) + "\n", encoding="utf-8")
+        # 3. ARCH-INTERNAL-01 cross-feature internal import
+        (base / "src" / "features" / "billing" / "charge.py").write_text(
+            "from src.features.auth.internal.secret import token\n", encoding="utf-8"
+        )
+        # 4. ARCH-BOUNDARY-01 client importing server + node:fs
+        (base / "src" / "entrypoints" / "panel.client.ts").write_text(
+            "import fs from 'node:fs';\nimport { db } from './handler.server';\nexport const x = [fs, db];\n",
+            encoding="utf-8",
+        )
+        # 5. ARCH-PURE-01 pure domain importing requests/os
+        (base / "src" / "domain" / "calc_pure.py").write_text(
+            "import requests\nimport os\n", encoding="utf-8"
+        )
+        # 6. ARCH-LAYER-01 store importing entrypoints
+        (base / "src" / "store" / "repo.py").write_text(
+            "from src.entrypoints.cli import handle\n", encoding="utf-8"
+        )
+
+        res = _run([sys.executable, str(ARCH_CHECK), "--roots", str(base / "src")])
+        assert res.returncode == 1, f"Expected bad architecture fixtures to fail, got:\n{res.stdout}\n{res.stderr}"
+        for code in (
+            "[ARCH-NAME-01]",
+            "[ARCH-SIZE-01]",
+            "[ARCH-INTERNAL-01]",
+            "[ARCH-BOUNDARY-01]",
+            "[ARCH-PURE-01]",
+            "[ARCH-LAYER-01]",
+        ):
+            assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
+
+
+def test_hygiene_rules() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        bad_py = base / "bad.py"
+        bad_py.write_text(
+            "# TODO: workaround for now\n"
+            "x = 1  # noqa\n"
+            "y = 2  # type: ignore\n"
+            "# def old_impl():\n"
+            "#     return 123\n"
+            "#     x = 456\n"
+            "z = 3  # harness-allow: PY-FILE-01 until:2020-01-01 -- expired exception\n"
+            "w = 4  # harness-allow: PY-FILE-01 -- missing expiry date\n",
+            encoding="utf-8",
+        )
+        bad_ts = base / "bad.ts"
+        bad_ts.write_text(
+            "// @ts-ignore\n"
+            "// eslint-disable-next-line\n"
+            "export function f(x: any) { return x as any; }\n",
+            encoding="utf-8",
+        )
+        res = _run([
+            sys.executable, str(HYG_CHECK),
+            "--today", "2026-12-27",
+            "--roots", str(bad_py), str(bad_ts),
+        ])
+        assert res.returncode == 1, f"Expected hygiene fixtures to fail, got:\n{res.stdout}\n{res.stderr}"
+        for code in (
+            "[HYG-CMT-01]",
+            "[HYG-SUP-01]",
+            "[HYG-DEAD-01]",
+            "[HYG-EXP-01]",
+            "[HYG-ANY-01]",
+        ):
+            assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
+
+        good_py = base / "good.py"
+        good_py.write_text(
+            "# Tracked external protocol quirk (#42)\n"
+            "msg = 'TODO: # noqa and # type: ignore inside a string literal must not trigger'\n"
+            "val = 1  # harness-allow: PY-FILE-01 until:2099-12-31 -- verified safe fixture\n",
+            encoding="utf-8",
+        )
+        res_ok = _run([
+            sys.executable, str(HYG_CHECK),
+            "--today", "2026-12-27",
+            "--roots", str(good_py),
+        ])
+        assert res_ok.returncode == 0, f"Expected good hygiene file to pass, got:\n{res_ok.stdout}\n{res_ok.stderr}"
+
+
+def test_clean_skeletons() -> None:
+    py_skel = ROOT / "templates" / "python-skeleton" / "src"
+    ts_skel = ROOT / "templates" / "ts-skeleton" / "src"
+    for cmd in (
+        [sys.executable, str(ARCH_CHECK), "--roots", str(py_skel), str(ts_skel)],
+        [sys.executable, str(HYG_CHECK), "--roots", str(py_skel), str(ts_skel)],
+        [sys.executable, str(PY_CHECK), "--roots", str(py_skel)],
+        ["node", str(TS_CHECK), "--roots", str(ts_skel)],
+    ):
+        res = _run(cmd)
+        assert res.returncode == 0, f"Clean skeleton failed {cmd}:\n{res.stdout}\n{res.stderr}"
 
 
 def test_integrity() -> None:
@@ -138,8 +265,11 @@ def test_integrity() -> None:
 def main() -> int:
     test_python_rules()
     test_ts_rules()
+    test_architecture_rules()
+    test_hygiene_rules()
+    test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python AST, TypeScript, escape-hatch, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, skeleton, and integrity self-tests passed.")
     return 0
 
 

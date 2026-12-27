@@ -6,31 +6,40 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "==> [1/5] Harness integrity check"
+echo "==> [1/7] Harness integrity check"
 python3 harness/checks/check_harness_integrity.py
 
-echo "==> [2/5] Harness sensor self-tests"
+echo "==> [2/7] Harness sensor self-tests (positive + negative proof)"
 python3 harness/checks/selftest.py
 
-echo "==> [3/5] Python AST invariant checks"
+echo "==> [3/7] Path-based architecture & boundary isolation"
+python3 harness/checks/check_architecture.py
+
+echo "==> [4/7] Comments, suppressions, unsafe any & expiry hygiene"
+python3 harness/checks/check_comments_and_hygiene.py
+
+echo "==> [5/7] Python AST invariant checks"
 python3 harness/checks/check_python_invariants.py
 
-echo "==> [4/5] TypeScript/JS structural invariant checks"
+echo "==> [6/7] TypeScript/JS structural invariant checks"
 node harness/checks/check_ts_invariants.mjs
 
-echo "==> [5/5] Project lint & tests (auto-detected)"
+echo "==> [7/7] Project lint, typecheck & tests (auto-detected)"
 if [ -f pyproject.toml ]; then
   if command -v uv >/dev/null 2>&1; then
     uv run ruff check .
     uv run pytest -q
   else
+    if command -v ruff >/dev/null 2>&1; then
+      ruff check .
+    fi
     pytest -q
   fi
 fi
 
 for dir in . frontend web obsidian-plugin; do
   if [ -f "$dir/package.json" ]; then
-    (cd "$dir" && npm test --if-present)
+    (cd "$dir" && npm run lint --if-present && npm test --if-present)
   fi
 done
 

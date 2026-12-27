@@ -1,0 +1,14 @@
+{
+  "$schema": "https://raw.githubusercontent.com/microsoft/pyright/main/packages/vscode-pyright/schemas/pyrightconfig.schema.json",
+  "include": ["src"],
+  "exclude": ["**/__pycache__", "**/.venv", "**/migrations"],
+  "typeCheckingMode": "strict",
+  "reportMissingTypeStubs": "warning",
+  "reportUnknownMemberType": "error",
+  "reportUnknownVariableType": "error",
+  "reportUnknownArgumentType": "error",
+  "reportUnnecessaryTypeIgnoreComment": "error",
+  "reportUnusedImport": "error",
+  "reportUnusedVariable": "error",
+  "reportImplicitStringConcatenation": "error"
+}

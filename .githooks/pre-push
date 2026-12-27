@@ -1,0 +1,12 @@
+#!/usr/bin/env sh
+# Physical pre-push gate: runs full local-gate before code can leave your machine.
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+if [ -f "scripts/local-gate.sh" ]; then
+  sh scripts/local-gate.sh
+else
+  echo "WARN [pre-push]: scripts/local-gate.sh not found; skipping."
+fi

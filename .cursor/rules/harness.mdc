@@ -1,13 +1,13 @@
 ---
-description: Core Agentic Harness Engineering contract (points to AGENTS.md and mechanical invariants)
-globs:
+description: Harness Engineering constitutional rules, path-based isolation, @poteto principles, and local verification gate.
 alwaysApply: true
 ---
 
-# Harness Operating Contract
+# Harness Workspace Rules (Auto-Loaded)
 
-1. Follow `AGENTS.md` as the single source of truth for workflow, commands, and progressive-disclosure docs.
-2. Consult `.harness/invariants.md`, `.harness/boundaries.md`, and the matching `.harness/pitfalls/*.md` file before changing persistence, DB locks, auth/privacy, parsers, state/undo flows, or async UI.
-3. Prefer mechanical enforcement (AST checks in `harness/checks/`, strict types, negative tests) over prose comments.
-4. Before finalizing a PR/MR, run the `aicr` skill (`.agents/skills/aicr/SKILL.md`) and pass `scripts/local-gate.{ps1,sh}`.
-5. Never read, print, or commit `.env` or credentials.
+1. **Read the workspace map first**: `AGENTS.md`, `.harness/invariants.md`, `.harness/boundaries.md`, and `.harness/principles.md`.
+2. **Let paths encode isolation**: Follow `contracts < primitives < domain < store < features/{public,internal} < entrypoints`, keep `*.client.*` / `*.server.*` / `*.pure.*` strictly separated, never import another feature's `internal/`, never create `utils`/`helpers`/`misc` files, and keep source files <= 400 lines.
+3. **Never write raw banned APIs outside `primitives/`**: Use single audited primitives for atomic file writes, pinned DB connections, safe HTML/markdown rendering, serialized storage, disposable async scopes, and UTC timestamps.
+4. **No slop comments or cheat suppressions**: Do not leave unlinked `TODO`/`HACK`/`workaround` comments, bare `# noqa` / `# type: ignore` / `@ts-ignore` / `eslint-disable`, `as any`, or commented-out code. Temporary exceptions require `harness-allow: <RULE> until:YYYY-MM-DD -- <reason>`.
+5. **Review Proof, Not Code**: Never claim completion from a green build alone. Run `scripts/local-gate.ps1` (or `scripts/local-gate.sh`), run real behavior verification, and route major changes through `/playbook` and `/aicr` before pushing.
+6. **Encode repeated lessons in structure**: If you fix the same bug class twice, run `/correct` or `/evolve-rule` so the repo blocks it mechanically instead of growing prose.

@@ -1,0 +1,36 @@
+#!/usr/bin/env sh
+# Physical pre-commit gate: blocks broken invariants, path-isolation violations,
+# workaround comments, and expired escape hatches BEFORE a commit can be created.
+set -eu
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+cd "$REPO_ROOT"
+
+PY=""
+if command -v python3 >/dev/null 2>&1; then
+  PY="python3"
+elif command -v python >/dev/null 2>&1; then
+  PY="python"
+else
+  echo "ERROR [pre-commit]: python3/python not found on PATH." >&2
+  exit 1
+fi
+
+echo "==> [pre-commit] Harness integrity"
+"$PY" harness/checks/check_harness_integrity.py
+
+echo "==> [pre-commit] Architecture & path-isolation boundaries"
+"$PY" harness/checks/check_architecture.py
+
+echo "==> [pre-commit] Comments, suppressions & expiry hygiene"
+"$PY" harness/checks/check_comments_and_hygiene.py
+
+echo "==> [pre-commit] Python structural invariants"
+"$PY" harness/checks/check_python_invariants.py
+
+if command -v node >/dev/null 2>&1; then
+  echo "==> [pre-commit] TypeScript structural invariants"
+  node harness/checks/check_ts_invariants.mjs
+fi
+
+echo "PASS [pre-commit]: All structural gates green."

@@ -11,7 +11,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-const ALLOW_RE = /\/\/\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+--\s+(.+))?$/;
+const ALLOW_RE = /\/\/\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$/;
 
 function globToRegex(glob) {
   const escaped = glob
@@ -117,7 +117,7 @@ function allowStatus(rawLines, lineNumber, rule) {
   const raw = rawLines[lineNumber - 1] ?? "";
   const m = ALLOW_RE.exec(raw);
   if (!m || m[1] !== rule) return "none";
-  return (m[2] ?? "").trim().length >= 5 ? "valid" : "missing_reason";
+  return (m[3] ?? "").trim().length >= 5 ? "valid" : "missing_reason";
 }
 
 function checkFile(filePath, rel, cfg) {
@@ -199,6 +199,26 @@ function checkFile(filePath, rel, cfg) {
         "TS-ASYNC-01",
         "`setInterval()` without a corresponding `clearInterval()` leaks timers on view close/dispose (INV-06).",
         "Register intervals via a disposable `scope.setInterval(...)` or explicitly clear them in `dispose()`/`onClose()`.",
+      );
+    }
+
+    // TS-TYPE-01: Unvalidated JSON.parse(...) cast via `as`
+    if (/\bJSON\.parse\s*\([^)]*\)\s+as\b/.test(code)) {
+      report(
+        line,
+        "TS-TYPE-01",
+        "Casting raw `JSON.parse(...) as T` bypasses boundary validation and hides runtime crashes.",
+        "Assign `const raw: unknown = JSON.parse(...)` and validate with a boundary schema/type guard (see .harness/principles.md).",
+      );
+    }
+
+    // TS-LOG-01: Raw console.log left in shipped TS code
+    if (/\bconsole\.log\s*\(/.test(code)) {
+      report(
+        line,
+        "TS-LOG-01",
+        "Raw `console.log()` pollutes production stdout and lacks structured diagnostic context.",
+        "Use the project's structured logger or remove debug logging before committing.",
       );
     }
 

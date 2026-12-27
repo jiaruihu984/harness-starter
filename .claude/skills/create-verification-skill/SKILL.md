@@ -1,0 +1,36 @@
+---
+name: create-verification-skill
+description: Interview the repository and generate a project-local `verify-<app>` skill plus `features/` Feature Map and composable verification CLI guidance so coding agents can prove UI/API/CLI changes live without using humans as debug proxies.
+---
+
+# Create Project Verification Skill
+
+Verification is the #1 bottleneck in AI-assisted engineering. Build a repeatable local verification skill so every agent can launch, drive, capture proof, and clean up the real app autonomously.
+
+## Step 1 — Interview the Repository First (Ask Human Only What Code Can't Answer)
+Discover directly from repo files:
+- How the app/service builds, seeds test data, and launches locally (including whether two instances can run side by side on separate ports/dirs).
+- What user-facing surfaces exist (CLI commands, HTTP/RPC endpoints, Web/Desktop UI routes).
+- What driver fits best: existing test harness → HTTP/CLI control script → headless browser / CDP / Playwright.
+- What artifacts count as indisputable proof (JSON output, read-back DB/file state, screenshot/video, zero console/server errors).
+
+## Step 2 — Generate `.agents/skills/verify-<app>/` (and mirror to `.claude/skills/`)
+Create:
+1. **`SKILL.md`** with five mandatory executable sections:
+   - **Launch**: Exact one-command startup with isolated port/temp data dir and seeded fixture.
+   - **Doctor**: Fast readiness/health check confirming the app is actually up and talking to the right test target.
+   - **Drive**: How to exercise features (prefer a thin, composable **control CLI** with `--dry-run`, `--help`, JSON output, and actionable errors over throwaway click scripts — *Build the Lever*).
+   - **Evidence**: Exact paths/format where logs, screenshots, diffs, or read-back values are saved.
+   - **Cleanup**: How to shut down processes and delete scratch state **without deleting captured proof artifacts**.
+2. **`features/` Feature Map** (using `.harness/templates/feature-map.md`):
+   - `features/README.md` index of all major user-facing features.
+   - One `<feature>.md` per feature (`Entry`, `Drive`, `Expected Proof`, `Cleanup`).
+
+## Step 3 — End-to-End Self-Proof (Mandatory Before Handoff)
+Before delivering the new skill, execute it end-to-end ONCE:
+1. Run **Launch** → **Doctor** → **Drive** one feature → save **Evidence** → run **Cleanup**.
+2. Confirm the evidence file still exists and is readable AFTER cleanup.
+3. If any step fails, fix the verification skill before handing it over. Never ship an untested verification skill.
+
+## Ongoing Maintenance
+Keep the feature map honest: whenever a feature changes or a scheduled audit runs, check every mapped feature against live source + one live pass. Never edit the verification skill to hide a real product regression—report the regression instead.

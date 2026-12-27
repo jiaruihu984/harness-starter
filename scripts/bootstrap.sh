@@ -1,27 +1,38 @@
 #!/usr/bin/env bash
-# Install harness-starter non-destructively into an existing repository.
-# Usage: ./scripts/bootstrap.sh <target-dir> [--force]
+# Install harness-starter non-destructively into an existing or new repository.
+# Usage: ./scripts/bootstrap.sh <target-dir> [--scaffold python|ts|fullstack] [--force]
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-  echo "Usage: $0 <target-dir> [--force]" >&2
+  echo "Usage: $0 <target-dir> [--scaffold python|ts|fullstack] [--force]" >&2
   exit 2
 fi
 
 SRC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DST_ROOT="$(cd "$1" && pwd)"
+TARGET_DIR="$1"
+shift
+mkdir -p "$TARGET_DIR"
+DST_ROOT="$(cd "$TARGET_DIR" && pwd)"
+
 FORCE=0
-if [ "${2:-}" = "--force" ]; then
-  FORCE=1
-fi
+SCAFFOLD="none"
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --force) FORCE=1; shift ;;
+    --scaffold) SCAFFOLD="${2:-none}"; shift 2 ;;
+    *) echo "Unknown arg: $1" >&2; exit 2 ;;
+  esac
+done
 
 ITEMS=(
   "AGENTS.md"
   "CLAUDE.md"
   ".cursor/rules/harness.mdc"
+  ".githooks"
   ".harness"
   ".agents/skills"
   ".claude/skills"
+  "configs"
   "harness"
   "scripts/local-gate.ps1"
   "scripts/local-gate.sh"
@@ -34,36 +45,64 @@ COPIED=0
 SKIPPED=0
 
 copy_file() {
-  local rel="$1"
-  local src="$SRC_ROOT/$rel"
-  local dst="$DST_ROOT/$rel"
+  local src="$1"
+  local dst_rel="$2"
+  local dst="$DST_ROOT/$dst_rel"
   if [ -e "$dst" ] && [ "$FORCE" -ne 1 ]; then
-    echo "  [skip] $rel (already exists; pass --force to overwrite)"
+    echo "  [skip] $dst_rel (already exists; pass --force to overwrite)"
     SKIPPED=$((SKIPPED + 1))
     return
   fi
   mkdir -p "$(dirname "$dst")"
   cp "$src" "$dst"
-  echo "  [copy] $rel"
+  echo "  [copy] $dst_rel"
   COPIED=$((COPIED + 1))
 }
 
-echo "Bootstrapping harness into $DST_ROOT ..."
+copy_tree() {
+  local src_base="$1"
+  local dst_prefix="$2"
+  while IFS= read -r -d '' file; do
+    local sub_rel="${file#"$src_base/"}"
+    local dst_rel="$sub_rel"
+    if [ -n "$dst_prefix" ]; then
+      dst_rel="$dst_prefix/$sub_rel"
+    fi
+    copy_file "$file" "$dst_rel"
+  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print0 | sort -z)
+}
+
+echo "Bootstrapping harness into $DST_ROOT (scaffold=$SCAFFOLD) ..."
 for item in "${ITEMS[@]}"; do
   if [ -d "$SRC_ROOT/$item" ]; then
-    while IFS= read -r -d '' file; do
-      rel="${file#"$SRC_ROOT/"}"
-      copy_file "$rel"
-    done < <(find "$SRC_ROOT/$item" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print0 | sort -z)
+    copy_tree "$SRC_ROOT/$item" "$item"
   elif [ -f "$SRC_ROOT/$item" ]; then
-    copy_file "$item"
+    copy_file "$SRC_ROOT/$item" "$item"
   fi
 done
 
-chmod +x "$DST_ROOT/scripts/local-gate.sh" 2>/dev/null || true
+if [ "$SCAFFOLD" = "python" ] || [ "$SCAFFOLD" = "fullstack" ]; then
+  copy_tree "$SRC_ROOT/templates/python-skeleton" ""
+  copy_file "$SRC_ROOT/configs/ruff.toml" "ruff.toml"
+  copy_file "$SRC_ROOT/configs/pyrightconfig.json" "pyrightconfig.json"
+fi
+if [ "$SCAFFOLD" = "ts" ] || [ "$SCAFFOLD" = "fullstack" ]; then
+  copy_tree "$SRC_ROOT/templates/ts-skeleton" "web"
+  copy_file "$SRC_ROOT/configs/eslint.config.mjs" "web/eslint.config.mjs"
+  copy_file "$SRC_ROOT/configs/tsconfig.strict.json" "web/tsconfig.json"
+fi
+
+chmod +x "$DST_ROOT/scripts/local-gate.sh" "$DST_ROOT/.githooks/pre-commit" "$DST_ROOT/.githooks/pre-push" 2>/dev/null || true
+
+if [ -d "$DST_ROOT/.git" ]; then
+  git -C "$DST_ROOT" config core.hooksPath .githooks
+  echo "  [hook] Activated git core.hooksPath = .githooks"
+fi
+
 echo ""
 echo "Done: $COPIED file(s) copied, $SKIPPED skipped."
 echo "Next steps:"
 echo "  1. Edit harness/config.json (set your source roots & layer rules)."
 echo "  2. Edit .github/CODEOWNERS (assign module owners)."
 echo "  3. Run ./scripts/local-gate.sh to verify everything is green."
+echo "  4. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

@@ -1,0 +1,32 @@
+---
+name: playbook
+description: Front-door task router inspired by @poteto's poteto-mode. Routes incoming work to the right playbook (bug-fix, feature, refactoring, investigation, opening-a-pr, autonomous-run), loads named principles, and enforces narrow verifiable delivery.
+---
+
+# Playbook Router
+
+Use this skill as the default entry point for multi-step engineering tasks.
+
+## Step 1 — Load Principles & Match the Task
+1. Skim `.harness/principles.md`. Whenever a principle changes a concrete decision in this task, state the principle name AND the decision it changed.
+2. Route the request to the matching playbook under `.harness/playbooks/`:
+   - **Defect / regression / broken behavior** → `bug-fix.md`
+   - **New user-facing capability or API** → `feature.md`
+   - **Structure/boundary/migration with zero behavior change** → `refactoring.md`
+   - **Read-only question / root-cause trace / design comparison** → `investigation.md`
+   - **Preparing branch for PR / CI / owner review** → `opening-a-pr.md`
+   - **Unattended / overnight / multi-iteration loop** → `autonomous-run.md`
+   - **Day-1 bootstrap of a new codebase/stack** → invoke `new-project` skill first.
+
+## Step 2 — Lock the Prompt Contract
+Before editing code, confirm these 4 items (infer from codebase when unambiguous; never block on reversible details):
+1. **Goal**: What observable outcome is needed?
+2. **Finish condition**: What binary check passes or fails?
+3. **Proof artifact**: What real command output, test, read-back state, or screenshot proves it?
+4. **Constraints**: Narrow PR boundary, worktree isolation, or "don't edit yet" boundaries.
+
+## Step 3 — Execute with Discipline
+- Keep work in narrow, verifiable units (*Sequence Verifiable Units*).
+- Prefer architecture, types, and path boundaries over prose (*Encode Lessons in Structure*).
+- Never report completion from a green build alone (*Prove It Works*); run `scripts/local-gate.*` and attach real evidence.
+- On parallel tasks, isolate each attempt in its own git worktree/branch (*Separate Before Serializing Shared State*).

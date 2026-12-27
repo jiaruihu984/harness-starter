@@ -1,53 +1,47 @@
 # AGENTS.md — Repository Map & Operating Contract
 
-> **Keep this file under 80 lines.** It is a progressive-disclosure map, not a prose dump.
-> Rules that can be enforced mechanically live in `harness/checks/` and tests, never as long warnings here.
+> **Keep under 80 lines.** Progressive-disclosure map only — enforce rules in paths, types, lints, and hooks, not long prose (`/no-prose`).
 
-## Operating Philosophy (Inverted Trust Pyramid)
+## Operating Philosophy (Inverted Trust Pyramid — `@poteto` / Harness Engineering)
+1. **Path & Architecture Boundaries** — Directory and filename conventions encode isolation; make the shortest path the safe path.
+2. **Mechanical Sensors (Types / Lint / AST / Git Hooks / CI)** — Anything corrected twice becomes a mechanical check (`/correct`).
+3. **Review Proof, Not Code** — Never report done from a green build; attach real command output, tests, or live verification artifacts.
+4. **Concise Rules & Named Principles** — Steer with `.harness/principles.md` (every cited principle must name the decision it changed).
 
-1. **Codebase & Single-Path APIs** — Make the shortest path the safe path. Eliminate duplicate ways to do risky operations.
-2. **Mechanical Sensors (Lint / AST / Types / Invariant Tests / CI)** — Every recurring bug class must graduate into an automated check with an actionable error message.
-3. **Empirical Verification** — Never claim "fixed" without running the local gate and showing real command output, negative/fault-injection test proof, or artifacts.
-4. **Concise Specs & Rules** — Read only what the task needs; prune stale specs and prose regularly (`/no-prose`).
+## Self-Explaining Path Isolation (Enforced by `check_architecture.py`)
+```text
+contracts/ (pure schemas, 0 I/O) < primitives/ (only audited sinks) < domain/ (pure logic)
+< store/ (adapters) < features/<x>/{public.*, internal/} (private!) < entrypoints/ (thin boundaries)
+```
+- `*.client.*` / `client/` / `renderer/` ↔ `*.server.*` / `server/` / `main-process/`: strictly isolated (`ARCH-BOUNDARY-01`).
+- `*.pure.*` / `*_pure.py` / `contracts/` / `domain/`: zero I/O or adapters (`ARCH-PURE-01`).
+- Never import another feature's `internal/` (`ARCH-INTERNAL-01`); no `utils`/`helpers`/`misc` files (`ARCH-NAME-01`); ≤400 lines/file (`ARCH-SIZE-01`).
+- No unlinked `TODO`/`HACK`/`workaround`, bare `# noqa`/`@ts-ignore`/`eslint-disable`, TS `any`, or dead commented code (`INV-09`).
+- Escape hatches MUST expire: `harness-allow: <RULE> until:YYYY-MM-DD -- <reason>` (`HYG-EXP-01`).
 
 ## Progressive Disclosure Map
+- **Named Steering Principles (24)**: `.harness/principles.md`
+- **Task Playbooks (6)**: `.harness/playbooks/` (`bug-fix`, `feature`, `refactoring`, `investigation`, `opening-a-pr`, `autonomous-run`)
+- **Rule ↔ Enforcer Ledger**: `.harness/invariants.md` & `.harness/boundaries.md`
+- **Self-Evolving Pitfall Catalog**: `.harness/pitfalls/` (`01`..`08`) & `.harness/evolution-log.md`
+- **Strict Stack Configs & Skeletons**: `configs/` (`ruff`, `pyright`, `eslint`, `tsconfig`) & `templates/`
 
-- **Constitutional Invariants**: `.harness/invariants.md` (every rule maps to a mechanical check ID)
-- **Layer & Safe-API Boundaries**: `.harness/boundaries.md` (dependency DAG + banned raw APIs → safe primitives)
-- **Self-Evolving Pitfall Catalog**: `.harness/pitfalls/` (read the matching bug-class file before touching persistence, DB locks, auth/privacy, parsers, undo/workflows, async UI, or LLM loops)
-- **Active Task Specs**: `.harness/tasks/` (archive or delete once merged)
-- **Rule Evolution Ledger**: `.harness/evolution-log.md`
+## 4-Stage Acceptance Flow
+1. **Understand & Scope** (`/playbook`, `/understand`, `/reframe-spec`) — Restate first; prototype open questions; slice narrow PRs.
+2. **Build & Self-Verify** (`/tdd`, `/no-comments`, `verify-<app>`) — Fail-first repro; isolated worktrees for parallel work; `pre-commit` hook enforced.
+3. **Local AICR & Hard Gate** (`/aicr`, `/blast-radius`, `scripts/local-gate.*`) — Independent proof-filtered score ≥85, 0 P0/P1, exit 0.
+4. **CI/CD & Module Owner** — Push narrow PR with proof bundle; graduate recurring bugs via `/correct` or `/evolve-rule`.
 
-## Mandatory 4-Stage Acceptance Workflow
+## Verification Commands (Run Before Push)
+- Windows: `.\scripts\local-gate.ps1` | macOS/Linux: `./scripts/local-gate.sh`
+- Git hooks (auto-enabled by `bootstrap`): `git config core.hooksPath .githooks`
 
-```text
-1. Reframe & Spec (/reframe-spec)   -> Lock scope, boundaries, and objective acceptance criteria
-2. Implement + Adversarial Tests    -> Write failing repro first; test retry/abort/concurrency paths
-3. Local AICR + Gate (/aicr)        -> Score MR (must pass >=85, 0 L0, 0 unaddressed L1) + run local gate
-4. CI/CD + Module Owner Review      -> Push clean MR with evidence; graduate new bugs via /evolve-rule
-```
-
-## Commands (Run Before Any Push)
-
-- **Windows (PowerShell)**: `.\scripts\local-gate.ps1`
-- **macOS / Linux**: `./scripts/local-gate.sh`
-- **Harness Checks Only**:
-  - `python harness/checks/check_harness_integrity.py`
-  - `python harness/checks/check_python_invariants.py`
-  - `node harness/checks/check_ts_invariants.mjs`
-
-## Available Skills (`.agents/skills/` & `.claude/skills/`)
-
-| Skill | When to Invoke |
-|---|---|
-| `reframe-spec` | Before non-trivial features or refactors: interview, align domain terms, produce short spec |
-| `aicr` | Before pushing any MR/PR: big-tech scored multi-pass code review + local self-healing loop |
-| `evolve-rule` | After fixing any real bug or review finding: sibling sweep + pitfall card + mechanical sensor |
-| `horizontal-sweep` | Before milestones or when a bug class recurs: repo-wide sweep by invariant with coverage matrix |
-| `no-prose` | Periodically: remove stale specs, misleading comments, dead workarounds, and redundant prose |
+## Core Skills (`.agents/skills/` & `.claude/skills/`)
+- **Route & Design**: `playbook`, `understand`, `reframe-spec`, `new-project`
+- **Build & Clean**: `tdd`, `no-comments`, `horizontal-sweep`, `no-prose`
+- **Verify & Review**: `create-verification-skill`, `blast-radius`, `benchmark-checklist`, `aicr`
+- **Self-Evolve**: `correct`, `evolve-rule`
 
 ## Non-Negotiable Ground Rules
-
-- Never read, print, or commit `.env` files or secrets.
-- Never silence a structural check with `harness-allow` without a concrete justification comment.
-- When fixing a bug, always `grep` sibling callsites across the repository before closing the task.
+- Never read, print, or commit `.env` or secret material.
+- Never merge on your own unverified verdict; author ≠ reviewer wherever possible.

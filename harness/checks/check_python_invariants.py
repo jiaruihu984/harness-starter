@@ -20,7 +20,9 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-ALLOW_RE = re.compile(r"#\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+--\s+(.+))?$")
+ALLOW_RE = re.compile(
+    r"#\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$"
+)
 RAW_HTTP_FUNCS = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
 SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output"}
 
@@ -55,7 +57,7 @@ def _allow_status(lines: list[str], lineno: int, rule: str) -> str:
     m = ALLOW_RE.search(lines[lineno - 1])
     if not m or m.group(1) != rule:
         return "none"
-    reason = (m.group(2) or "").strip()
+    reason = (m.group(3) or "").strip()
     return "valid" if len(reason) >= 5 else "missing_reason"
 
 
@@ -235,6 +237,22 @@ def check_file(path: Path, rel: str, cfg: dict) -> list[Violation]:
                         f"Outbound HTTP call `{chain}()` has no explicit `timeout=` and can hang workers indefinitely (INV-02).",
                         "Pass an explicit `timeout=` (e.g. `timeout=15.0`) and never invoke inside an open DB transaction.",
                     )
+
+            # PY-TIME-01: Naive datetime.now() / deprecated datetime.utcnow()
+            if chain in {"datetime.utcnow", "datetime.datetime.utcnow"}:
+                report(
+                    node.lineno,
+                    "PY-TIME-01",
+                    f"Naive `{chain}()` produces timezone-ambiguous timestamps.",
+                    "Use `datetime.now(timezone.utc)` instead.",
+                )
+            elif chain in {"datetime.now", "datetime.datetime.now"} and not node.args and not _has_kw(node, "tz"):
+                report(
+                    node.lineno,
+                    "PY-TIME-01",
+                    f"Naive `{chain}()` without explicit `tz=` causes local-timezone bugs across servers/clients.",
+                    "Pass an explicit timezone: `datetime.now(timezone.utc)`.",
+                )
 
         # PY-ERR-01: Bare except or silent `except Exception: pass`
         if isinstance(node, ast.ExceptHandler):
