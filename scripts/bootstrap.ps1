@@ -28,6 +28,7 @@ $items = @(
     ".harness",
     ".agents/skills",
     ".claude/skills",
+    ".claude/settings.json",
     "configs",
     "harness",
     "scripts/local-gate.ps1",
@@ -94,6 +95,11 @@ if ($Scaffold -eq "ts" -or $Scaffold -eq "fullstack") {
 if (Test-Path (Join-Path $dstRoot ".git")) {
     git -C $dstRoot config core.hooksPath .githooks
     Write-Host "  [hook] Activated git core.hooksPath = .githooks" -ForegroundColor Cyan
+}
+
+if (-not (Select-String -Path (Join-Path $dstRoot ".claude/settings.json") -Pattern "danger_guard.mjs" -SimpleMatch -Quiet)) {
+    Write-Host "  [ACTION] .claude/settings.json already existed, so the dangerous-command guard is NOT active." -ForegroundColor Yellow
+    Write-Host "           Merge 'permissions.deny' and 'hooks.PreToolUse' from $srcRoot/.claude/settings.json into it." -ForegroundColor Yellow
 }
 
 Write-Host "`nDone: $copied file(s) copied, $skipped skipped." -ForegroundColor Cyan
