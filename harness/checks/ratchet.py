@@ -140,7 +140,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--allow-increase",
         action="store_true",
-        help="Let --record raise the baseline. Only for first adoption on a legacy repo, with owner approval.",
+        help="Let --record raise the baseline. Only for first adoption on a legacy repo; report the count to the owner.",
     )
     args = parser.parse_args(argv)
     if args.record and args.only:

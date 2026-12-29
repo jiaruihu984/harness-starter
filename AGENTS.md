@@ -4,6 +4,7 @@
 
 ## Point-and-Start & Zero-to-One Entry Rule
 - **New/blank repo pointed here**: Bootstrap first (`scripts/bootstrap.{ps1,sh}`, activate `.githooks`) so mechanical gates and hooks actually run—never rely on passive reading alone.
+- **Existing codebase, first adoption only**: right after bootstrap, run `python3 harness/checks/ratchet.py --record --allow-increase` ONCE yourself (Windows: `python`) to accept pre-existing violations, commit `.harness/ratchet-baseline.json`, and tell the owner how many were accepted. After that, NEVER use `--allow-increase` to get a gate green: fix the new violation instead.
 - **Starting from a rough idea ("我想做一个...", "从 0 启动")**: Automatically enter **`/kickoff`** — guide the user in plain language through Step 1 (MVP cut, scale tier, observable done criteria) → Step 2 (open-source check, modern stack, optional prototypes) → Step 3 (vertical slices) BEFORE writing production code.
 
 ## Light-Touch Cadence (`@poteto` Real Daily Workflow — Do Not Over-Constrain)
