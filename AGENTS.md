@@ -31,5 +31,6 @@
 - **Hard Ground Rules (Zero-Code-Reading Owner Contract)**:
   - **No Test Cheating (`TEST-CHEAT-01/02`)**: Never weaken/skip/delete failing tests or mock core logic to pass; highlight any modified test at the top of your summary.
   - **Irreversible / Paid / External Gate**: ALWAYS `--dry-run` and ask confirmation before destructive DB/data/git ops (`force-push`, `reset --hard`), external messages/deploys, or bulk paid API/GPU runs.
+  - **Blocked commands (`danger-guard`)**: force-push, `reset --hard`, `clean -f`, `--no-verify`, root-level `rm -r`, and `.env` reads are refused by `.claude/settings.json` + `.githooks/pre-push`. Never work around a block or edit the guard to pass; ask the owner to run it.
   - **Single-Source Contracts & Reproducible Env**: Define API/enum/config schemas in one source (`contracts/`); register every new env var in `.env.example`; ban hardcoded machine paths (`HYG-PATH-01`); never read/print/commit `.env` or secrets.
   - Never merge on your own unverified verdict.

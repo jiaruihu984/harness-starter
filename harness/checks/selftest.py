@@ -11,10 +11,14 @@ Proves empirically ("a check you've never seen fail proves nothing"):
   5. Ratchet blocks new debt, never raises its baseline silently, and fails closed when a checker crashes.
   6. pre-push runs the gate under a POSIX `sh`; the gate never claims tests passed when none ran.
   7. Clean starter skeletons (`templates/python-skeleton`, `templates/ts-skeleton`) pass ALL sensors.
-  8. `check_harness_integrity.py` passes on this repository.
+  8. The danger guard blocks destructive commands and `.env` reads without false alarms, and
+     pre-push refuses remote history rewrites and branch deletions.
+  9. `check_harness_integrity.py` passes on this repository.
 """
 from __future__ import annotations
 
+import json
+import os
 import shutil
 import subprocess
 import sys
@@ -408,7 +412,8 @@ def test_gate_and_pre_push() -> None:
 
         def push() -> subprocess.CompletedProcess[str]:
             return subprocess.run(
-                ["sh", ".githooks/pre-push"], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=False
+                ["sh", ".githooks/pre-push"], cwd=repo, stdin=subprocess.DEVNULL,
+                capture_output=True, text=True, encoding="utf-8", check=False,
             )
 
         res = push()
@@ -425,6 +430,46 @@ def test_gate_and_pre_push() -> None:
         )
         res = push()
         assert res.returncode == 0, f"Recorded legacy debt must not block the push:\n{res.stdout}\n{res.stderr}"
+
+
+def test_danger_guard() -> None:
+    res = _run(["node", str(ROOT / "harness" / "guards" / "danger_guard.selftest.mjs")])
+    assert res.returncode == 0, f"Danger guard self-test failed:\n{res.stdout}\n{res.stderr}"
+    settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
+    (entry,) = settings["hooks"]["PreToolUse"]
+    assert set(entry["matcher"].split("|")) >= {"Bash", "PowerShell", "Read", "Edit", "Write", "Grep"}
+    script = entry["hooks"][0]["args"][0].replace("${CLAUDE_PROJECT_DIR}", str(ROOT))
+    assert Path(script).is_file(), f"PreToolUse points at a missing guard: {script}"
+
+
+def test_pre_push_refuses_history_rewrites() -> None:
+    if not shutil.which("sh") or not shutil.which("git"):
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        repo, remote = Path(tmp) / "repo", Path(tmp) / "remote.git"
+
+        def git(*args: str, override: str = "0") -> subprocess.CompletedProcess[str]:
+            env = {**os.environ, "HARNESS_ALLOW_FORCE_PUSH": override}
+            cmd = ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false", *args]
+            return subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True, encoding="utf-8", check=False)
+
+        repo.mkdir()
+        subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
+        git("init", "-q")
+        (repo / ".githooks").mkdir()
+        shutil.copy2(ROOT / ".githooks" / "pre-push", repo / ".githooks" / "pre-push")
+        git("config", "core.hooksPath", ".githooks")
+        git("remote", "add", "origin", str(remote))
+        for name in ("one", "two"):
+            git("commit", "-q", "--allow-empty", "-m", name)
+            res = git("push", "origin", "HEAD:topic")
+            assert res.returncode == 0, f"Normal push must pass:\n{res.stderr}"
+        git("commit", "-q", "--amend", "--allow-empty", "-m", "rewritten")
+        for args in (("--force", "origin", "HEAD:topic"), ("origin", "+HEAD:topic"), ("origin", ":topic")):
+            res = git("push", *args)
+            assert res.returncode != 0 and "BLOCKED [pre-push]" in res.stderr, f"{args} must be refused:\n{res.stderr}"
+        res = git("push", "--force", "origin", "HEAD:topic", override="1")
+        assert res.returncode == 0, f"Owner override must work:\n{res.stderr}"
 
 
 def test_clean_skeletons() -> None:
@@ -456,9 +501,11 @@ def main() -> int:
     test_ratchet_fails_closed_on_checker_crash()
     test_ratchet_ignores_advisory_warnings()
     test_gate_and_pre_push()
+    test_danger_guard()
+    test_pre_push_refuses_history_rewrites()
     test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, skeleton, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, danger-guard, skeleton, and integrity self-tests passed.")
     return 0
 
 

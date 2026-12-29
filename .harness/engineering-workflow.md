@@ -94,6 +94,8 @@ Proceed autonomously on reversible local work (*Never Block on the Human*), but 
 - External communications or side effects (sending emails, Slack/Discord messages, posting public comments/issues/PRs to external repos, deploying to production);
 - Metered/paid bulk compute or API runs (cloud GPU jobs, large LLM batch sweeps, billable cloud provisioning beyond trivial smoke runs).
 
+`harness/guards/danger_guard.mjs` (Claude Code `PreToolUse`) and `.githooks/pre-push` (every tool) mechanically refuse the git, `rm`, and `.env` cases. Database, deploy, messaging, and paid operations are still enforced only by this rule.
+
 ---
 
 ## 8. Single Source of Truth for Contracts (Zero Manual Mirroring)

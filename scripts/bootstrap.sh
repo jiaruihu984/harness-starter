@@ -33,6 +33,7 @@ ITEMS=(
   ".harness"
   ".agents/skills"
   ".claude/skills"
+  ".claude/settings.json"
   "configs"
   "harness"
   "scripts/local-gate.ps1"
@@ -98,6 +99,11 @@ chmod +x "$DST_ROOT/scripts/local-gate.sh" "$DST_ROOT/.githooks/pre-commit" "$DS
 if [ -d "$DST_ROOT/.git" ]; then
   git -C "$DST_ROOT" config core.hooksPath .githooks
   echo "  [hook] Activated git core.hooksPath = .githooks"
+fi
+
+if ! grep -q "danger_guard.mjs" "$DST_ROOT/.claude/settings.json"; then
+  echo "  [ACTION] .claude/settings.json already existed, so the dangerous-command guard is NOT active."
+  echo "           Merge \`permissions.deny\` and \`hooks.PreToolUse\` from $SRC_ROOT/.claude/settings.json into it."
 fi
 
 echo ""
