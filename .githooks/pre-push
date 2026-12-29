@@ -6,7 +6,7 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 if [ -f "scripts/local-gate.sh" ]; then
-  sh scripts/local-gate.sh
+  bash scripts/local-gate.sh
 else
   echo "WARN [pre-push]: scripts/local-gate.sh not found; skipping."
 fi

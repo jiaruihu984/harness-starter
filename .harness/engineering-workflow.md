@@ -8,7 +8,7 @@ Read this alongside `.harness/principles.md` before planning, choosing dependenc
 
 If the user opens a fresh/existing repository and says *"read `harness-starter` and work by its rules"*:
 - **Do NOT merely read the rules into chat memory.** Passive prose cannot run pre-commit hooks or AST sensors.
-- **First bootstrap the harness physically** into the current repository (`scripts/bootstrap.ps1` / `scripts/bootstrap.sh`, optionally with `-Scaffold python|ts|fullstack`), verify `git config core.hooksPath .githooks`, run `scripts/local-gate.*`, and execute `/new-project` — THEN start feature work.
+- **First bootstrap the harness physically** into the current repository (`scripts/bootstrap.ps1` / `scripts/bootstrap.sh`, optionally with `-Scaffold python|ts|fullstack`), verify `git config core.hooksPath .githooks`, record existing debt once if the repo already has code (see `AGENTS.md`, first adoption), run `scripts/local-gate.*`, and execute `/new-project` — THEN start feature work.
 
 ---
 

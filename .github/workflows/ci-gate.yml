@@ -25,18 +25,8 @@ jobs:
         run: python harness/checks/check_harness_integrity.py
       - name: Run harness sensor self-tests (positive + negative proof)
         run: python harness/checks/selftest.py
-      - name: Check path-based architecture & isolation boundaries
-        run: python harness/checks/check_architecture.py
-      - name: Check comment, suppression, unsafe any & expiry hygiene
-        run: python harness/checks/check_comments_and_hygiene.py
-      - name: Check stack freshness (obsolete deps & legacy configs)
-        run: python harness/checks/check_stack_freshness.py
-      - name: Check test integrity (anti-skip / anti-tautology)
-        run: python harness/checks/check_test_integrity.py
-      - name: Check Python AST invariants
-        run: python harness/checks/check_python_invariants.py
-      - name: Check TypeScript/JS structural invariants
-        run: node harness/checks/check_ts_invariants.mjs
+      - name: Run all sensors against the ratchet baseline
+        run: python harness/checks/ratchet.py --check
 
   python-project:
     name: Python Lint & Tests (auto-detected)
@@ -51,10 +41,10 @@ jobs:
           if [ -f pyproject.toml ]; then
             pip install --quiet uv
             uv sync --frozen || uv sync
-            uv run ruff check .
-            uv run pytest -q
+            uv run ruff check . --extend-exclude harness
+            uv run pytest -q --ignore=harness
           else
-            echo "No pyproject.toml yet (template baseline) — skipping project pytest."
+            echo "::warning::No pyproject.toml yet (template baseline): no Python project tests ran."
           fi
 
   typescript-project:
@@ -70,7 +60,7 @@ jobs:
           for dir in . frontend web obsidian-plugin; do
             if [ -f "$dir/package.json" ]; then
               echo "=== Checking TypeScript project in $dir ==="
-              (cd "$dir" && npm ci && npm run lint --if-present && npm test --if-present)
+              (cd "$dir" && { if [ -f package-lock.json ]; then npm ci; else npm install; fi; } && npm run lint --if-present && npm test --if-present)
             fi
           done
 

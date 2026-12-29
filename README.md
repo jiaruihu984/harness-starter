@@ -105,6 +105,12 @@ git config core.hooksPath .githooks
 ./scripts/bootstrap.sh /path/to/your-repo --scaffold fullstack
 ```
 
+**Existing codebase?** Accept today's violations once, then only *new* ones block hooks, `local-gate`, and CI:
+
+```bash
+python3 harness/checks/ratchet.py --record --allow-increase
+```
+
 Then simply tell your AI agent in plain words:
 > *"我想做一个 XXX，带我走 `/kickoff` 从 0 启动。"*
 

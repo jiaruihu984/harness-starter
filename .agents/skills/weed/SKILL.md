@@ -11,11 +11,11 @@ description: Legacy code weeding workflow inspired by @poteto's Gyoza routine ("
 1. **Step 1 — Stop the Bleeding First**:
    - Before cleaning old sites, ensure the lint/architecture rule is active so NO new copies can enter.
    - On legacy repos with existing debt, record the current ceiling once:
-     `python harness/checks/ratchet.py --record`
+     `python harness/checks/ratchet.py --record --allow-increase` (first adoption only, report the count to the owner; hooks, `local-gate`, and CI then block only NEW debt)
 2. **Step 2 — Pull a Small Batch of Weeds (5–10 Sites Per Narrow PR)**:
    - Pick ONE rule class from `.harness/ratchet-baseline.json` (or a targeted grep for a deprecated helper/workaround).
    - Replace **5–10 callsites** cleanly with the canonical safe primitive in `primitives/` or the modern API. Do NOT fix 200 files in one giant unreviewable PR.
    - Delete any obsolete helper/comment once its last caller is gone (*Migrate Callers Then Delete Legacy APIs*).
 3. **Step 3 — Tighten the Ratchet Downward**:
-   - Re-run `python harness/checks/ratchet.py --record` so the baseline strictly shrinks in the same PR.
+   - Re-run `python harness/checks/ratchet.py --record` so the baseline strictly shrinks in the same PR (it refuses to raise any count).
    - Verify with tests + `scripts/local-gate.*` and report: `removed X sites, Y remaining`.
