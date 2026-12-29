@@ -8,11 +8,14 @@ Proves empirically ("a check you've never seen fail proves nothing"):
      ARCH-BOUNDARY-01 (client<->server), ARCH-PURE-01, and ARCH-LAYER-01.
   4. Comment/hygiene checker catches HYG-CMT-01, HYG-SUP-01, HYG-ANY-01, HYG-DEAD-01,
      and expired/missing-expiry HYG-EXP-01.
-  5. Clean starter skeletons (`templates/python-skeleton`, `templates/ts-skeleton`) pass ALL sensors.
-  6. `check_harness_integrity.py` passes on this repository.
+  5. Ratchet blocks new debt, never raises its baseline silently, and fails closed when a checker crashes.
+  6. pre-push runs the gate under a POSIX `sh`; the gate never claims tests passed when none ran.
+  7. Clean starter skeletons (`templates/python-skeleton`, `templates/ts-skeleton`) pass ALL sensors.
+  8. `check_harness_integrity.py` passes on this repository.
 """
 from __future__ import annotations
 
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -338,7 +341,7 @@ def test_ratchet_baseline() -> None:
         bl = base / "baseline.json"
 
         # 1. Stop the bleeding: record existing debt
-        r_rec = _run([sys.executable, str(RATCHET_CHECK), "--record", "--baseline", str(bl), "--roots", str(src)])
+        r_rec = _run([sys.executable, str(RATCHET_CHECK), "--record", "--allow-increase", "--baseline", str(bl), "--roots", str(src)])
         assert r_rec.returncode == 0, f"Ratchet record failed:\n{r_rec.stdout}\n{r_rec.stderr}"
 
         # 2. Check passes when no new violations are added
@@ -351,10 +354,77 @@ def test_ratchet_baseline() -> None:
         assert r_fail.returncode == 1, f"Ratchet check must fail on +1 violation:\n{r_fail.stdout}"
         assert "FAIL [ratchet]" in r_fail.stdout, f"Missing ratchet failure banner:\n{r_fail.stdout}"
 
+        assert "Remediation" in r_fail.stdout, f"Ratchet failure must show how to fix it:\n{r_fail.stdout}"
+        r_raise = _run([sys.executable, str(RATCHET_CHECK), "--record", "--baseline", str(bl), "--roots", str(src)])
+        assert r_raise.returncode == 1, f"--record must refuse to raise the baseline:\n{r_raise.stdout}"
+
         # 4. Pulling the weed reports improvement
         legacy.write_text("import subprocess\nsubprocess.run(['echo', 'ok'], shell=False, timeout=5)\n", encoding="utf-8")
         r_imp = _run([sys.executable, str(RATCHET_CHECK), "--check", "--baseline", str(bl), "--roots", str(src)])
         assert r_imp.returncode == 0 and "GREAT [ratchet]" in r_imp.stdout, f"Expected improvement notice:\n{r_imp.stdout}"
+
+
+def _copy_harness(dst: Path) -> None:
+    ignore = shutil.ignore_patterns("__pycache__")
+    for rel in ("harness", "scripts", ".githooks"):
+        shutil.copytree(ROOT / rel, dst / rel, ignore=ignore)
+
+
+def test_ratchet_fails_closed_on_checker_crash() -> None:
+    for crash in ("raise SystemExit('boom')\n", "raise RuntimeError('boom')\n", "raise SystemExit(3)\n"):
+        with tempfile.TemporaryDirectory() as tmp:
+            repo = Path(tmp)
+            _copy_harness(repo)
+            (repo / "harness" / "checks" / "check_python_invariants.py").write_text(crash, encoding="utf-8")
+            for mode in ("--check", "--record"):
+                res = subprocess.run(
+                    [sys.executable, "harness/checks/ratchet.py", mode],
+                    cwd=repo, capture_output=True, text=True, encoding="utf-8", check=False,
+                )
+                assert res.returncode == 2, f"Crashed checker must fail closed ({mode}):\n{res.stdout}\n{res.stderr}"
+
+
+def test_ratchet_ignores_advisory_warnings() -> None:
+    with tempfile.TemporaryDirectory() as tmp:
+        src = Path(tmp) / "src"
+        src.mkdir()
+        (src / "utils.py").write_text("X = 1\n", encoding="utf-8")
+        cmd = [sys.executable, str(RATCHET_CHECK), "--check", "--baseline", str(Path(tmp) / "b.json"), "--roots", str(src)]
+        res = _run([*cmd, "--profile", "standard"])
+        assert res.returncode == 0 and "ARCH-NAME-01" in res.stdout, f"WARN must print but not block:\n{res.stdout}"
+        assert _run([*cmd, "--profile", "strict"]).returncode == 1, "Strict profile must block ARCH-NAME-01"
+
+
+def test_gate_and_pre_push() -> None:
+    if not shutil.which("sh") or not shutil.which("bash") or not shutil.which("git"):
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        _copy_harness(repo)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        # Stubbed: this fixture proves gate wiring and must not recurse into the self-tests.
+        for name in ("selftest.py", "check_harness_integrity.py"):
+            (repo / "harness" / "checks" / name).write_text("", encoding="utf-8")
+
+        def push() -> subprocess.CompletedProcess[str]:
+            return subprocess.run(
+                ["sh", ".githooks/pre-push"], cwd=repo, capture_output=True, text=True, encoding="utf-8", check=False
+            )
+
+        res = push()
+        assert res.returncode == 0, f"pre-push must run under POSIX sh:\n{res.stdout}\n{res.stderr}"
+        assert "NO PROJECT TESTS RAN" in res.stdout, f"Gate must disclose that no tests ran:\n{res.stdout}"
+        assert "ALL LOCAL GATES PASSED" not in res.stdout, f"Gate overclaimed:\n{res.stdout}"
+
+        (repo / "src").mkdir()
+        (repo / "src" / "legacy.py").write_text("import os\nos.system('echo legacy')\n", encoding="utf-8")
+        assert push().returncode != 0, "Unrecorded debt must block the push"
+        subprocess.run(
+            [sys.executable, "harness/checks/ratchet.py", "--record", "--allow-increase"],
+            cwd=repo, check=True, capture_output=True,
+        )
+        res = push()
+        assert res.returncode == 0, f"Recorded legacy debt must not block the push:\n{res.stdout}\n{res.stderr}"
 
 
 def test_clean_skeletons() -> None:
@@ -383,6 +453,9 @@ def main() -> int:
     test_stack_freshness_rules()
     test_test_integrity_rules()
     test_ratchet_baseline()
+    test_ratchet_fails_closed_on_checker_crash()
+    test_ratchet_ignores_advisory_warnings()
+    test_gate_and_pre_push()
     test_clean_skeletons()
     test_integrity()
     print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, skeleton, and integrity self-tests passed.")

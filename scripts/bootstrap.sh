@@ -25,6 +25,7 @@ while [ $# -gt 0 ]; do
 done
 
 ITEMS=(
+  ".gitignore"
   "AGENTS.md"
   "CLAUDE.md"
   ".cursor/rules/harness.mdc"
@@ -104,5 +105,7 @@ echo "Done: $COPIED file(s) copied, $SKIPPED skipped."
 echo "Next steps:"
 echo "  1. Edit harness/config.json (set your source roots & layer rules)."
 echo "  2. Edit .github/CODEOWNERS (assign module owners)."
-echo "  3. Run ./scripts/local-gate.sh to verify everything is green."
-echo "  4. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."
+echo "  3. TS scaffold only: (cd web && npm install)."
+echo "  4. Existing codebase only: python3 harness/checks/ratchet.py --record --allow-increase (accept current debt once)."
+echo "  5. Run ./scripts/local-gate.sh to verify everything is green."
+echo "  6. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

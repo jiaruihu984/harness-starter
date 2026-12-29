@@ -6,5 +6,5 @@ export function mountClientSummary(rawId: unknown, title: string): { label: stri
   const scope = createAsyncScope();
   const initial: ItemState = { kind: "draft", id: parseItemId(rawId), title };
   const result = archiveFeatureItem(initial, "user-requested");
-  return { label: result.label, dispose: () => scope.dispose() };
+  return { label: result.label, dispose: () => { scope.dispose(); } };
 }

@@ -2,11 +2,16 @@
 """Stop-the-bleeding Ratchet baseline runner for legacy repositories (zero dependencies).
 
 Implements @poteto's 2-step legacy cleanup sequence:
-  1. Stop the bleeding (`--record`): snapshot existing violations per (checker, file, rule)
+  1. Stop the bleeding (`--record --allow-increase`): snapshot existing violations per (checker, file, rule)
      into `.harness/ratchet-baseline.json` so a strict new rule can activate TODAY.
   2. Enforce no-new-debt (`--check`): fail if ANY new violation appears or ANY existing
      file's violation count increases. Print a notice when counts drop so `/weed` can
      ratchet the baseline downward until zero.
+
+This is the single entry point the git hooks, local-gate, and CI use to run the sensors.
+An empty baseline means zero tolerance. Advisory WARN notices are printed but never counted.
+
+Exit codes: 0 = no new debt, 1 = new debt, 2 = a checker crashed (never treated as clean).
 """
 from __future__ import annotations
 
@@ -15,26 +20,64 @@ import json
 import re
 import subprocess
 import sys
-from collections import Counter
+from dataclasses import dataclass, field
 from pathlib import Path
 
 VIOLATION_LINE_RE = re.compile(r"^\s{2}(.+?):(\d+)\s+\[([A-Z0-9:-]+)\]\s+")
+FAIL_BANNER_RE = re.compile(r"^FAIL \[[^\]]+\]: (\d+) violation", re.MULTILINE)
+CHECKERS = ("architecture", "hygiene", "stack", "test_integrity", "python", "typescript")
 
 
-def _run_checker(cmd: list[str], cwd: Path) -> tuple[int, str]:
-    proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False)
-    return proc.returncode, (proc.stdout or "") + ("\n" + proc.stderr if proc.stderr else "")
+class CheckerCrashError(RuntimeError):
+    """A checker did not finish normally, so its violation counts cannot be trusted."""
 
 
-def _parse_counts(output: str) -> dict[str, int]:
-    counts: Counter[str] = Counter()
+@dataclass
+class CheckerResult:
+    notices: str
+    details: dict[str, list[str]] = field(default_factory=dict)
+
+    @property
+    def counts(self) -> dict[str, int]:
+        return {key: len(blocks) for key, blocks in sorted(self.details.items())}
+
+
+def _run_checker(name: str, cmd: list[str], cwd: Path) -> CheckerResult:
+    try:
+        proc = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", check=False)
+    except OSError as exc:
+        raise CheckerCrashError(f"`{name}` could not start: {exc}") from exc
+
+    crash = f"`{name}` crashed (exit {proc.returncode}):\n{proc.stdout}{proc.stderr}"
+    if proc.returncode == 0:
+        # Every checker ends with an OK line; silence means it never reached its verdict.
+        if not re.search(r"^OK \[", proc.stdout, re.MULTILINE):
+            raise CheckerCrashError(crash)
+        return CheckerResult(notices=proc.stdout.strip())
+
+    banner = FAIL_BANNER_RE.search(proc.stdout)
+    if proc.returncode != 1 or banner is None:
+        raise CheckerCrashError(crash)
+    details = _parse_violations(proc.stdout[banner.start():])
+    if sum(map(len, details.values())) != int(banner.group(1)):
+        raise CheckerCrashError(crash)
+    return CheckerResult(notices=proc.stdout[: banner.start()].strip(), details=details)
+
+
+def _parse_violations(output: str) -> dict[str, list[str]]:
+    """Group violation text blocks (message + remediation) by `file::rule`."""
+    details: dict[str, list[str]] = {}
+    current: list[str] | None = None
     for line in output.splitlines():
         m = VIOLATION_LINE_RE.match(line)
         if m:
             rel_path, _lineno, rule = m.groups()
             norm_path = rel_path.replace("\\", "/")
-            counts[f"{norm_path}::{rule}"] += 1
-    return dict(sorted(counts.items()))
+            current = details.setdefault(f"{norm_path}::{rule}", [])
+            current.append(line)
+        elif current and line.strip():
+            current[-1] += f"\n{line}"
+    return details
 
 
 def _default_commands(roots: list[str] | None, profile: str | None) -> dict[str, list[str]]:
@@ -50,21 +93,21 @@ def _default_commands(roots: list[str] | None, profile: str | None) -> dict[str,
     }
 
 
-def scan_all(cwd: Path, roots: list[str] | None, profile: str | None) -> dict[str, dict[str, int]]:
-    results: dict[str, dict[str, int]] = {}
-    for name, cmd in _default_commands(roots, profile).items():
-        _rc, out = _run_checker(cmd, cwd)
-        parsed = _parse_counts(out)
-        if parsed:
-            results[name] = parsed
-    return results
+def scan_all(
+    cwd: Path, roots: list[str] | None, profile: str | None, only: list[str] | None = None
+) -> dict[str, CheckerResult]:
+    return {
+        name: _run_checker(name, cmd, cwd)
+        for name, cmd in _default_commands(roots, profile).items()
+        if not only or name in only
+    }
 
 
 def compare_against_baseline(
     current: dict[str, dict[str, int]],
     baseline: dict[str, dict[str, int]],
-) -> tuple[list[str], list[str]]:
-    regressions: list[str] = []
+) -> tuple[list[tuple[str, str, str]], list[str]]:
+    regressions: list[tuple[str, str, str]] = []
     improvements: list[str] = []
 
     all_checkers = sorted(set(current) | set(baseline))
@@ -75,7 +118,7 @@ def compare_against_baseline(
             c = cur_map.get(key, 0)
             b = base_map.get(key, 0)
             if c > b:
-                regressions.append(f"[{checker}] {key}: {b} -> {c} (+{c - b} new violation(s))")
+                regressions.append((checker, key, f"[{checker}] {key}: {b} -> {c} (+{c - b} new violation(s))"))
             elif c < b:
                 improvements.append(f"[{checker}] {key}: {b} -> {c} (-{b - c} weed(s) removed)")
     return regressions, improvements
@@ -93,25 +136,52 @@ def main(argv: list[str] | None = None) -> int:
     )
     parser.add_argument("--roots", nargs="*", help="Optional override roots for scanning.")
     parser.add_argument("--profile", choices=["lean", "standard", "strict"], help="Optional override profile.")
+    parser.add_argument("--only", nargs="+", choices=CHECKERS, help="With --check, run just these checkers.")
+    parser.add_argument(
+        "--allow-increase",
+        action="store_true",
+        help="Let --record raise the baseline. Only for first adoption on a legacy repo, with owner approval.",
+    )
     args = parser.parse_args(argv)
+    if args.record and args.only:
+        parser.error("--record always scans every checker; drop --only.")
 
     cwd = Path.cwd()
     baseline_path = Path(args.baseline)
-    current = scan_all(cwd, args.roots, args.profile)
-
-    if args.record:
-        baseline_path.parent.mkdir(parents=True, exist_ok=True)
-        baseline_path.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n", encoding="utf-8")
-        total = sum(sum(v.values()) for v in current.values())
-        print(f"OK [ratchet]: recorded baseline ({total} existing violation(s)) to {baseline_path}.")
-        return 0
+    try:
+        results = scan_all(cwd, args.roots, args.profile, args.only)
+    except CheckerCrashError as exc:
+        print(f"ERROR [ratchet]: {exc}\nNo verdict is possible until this checker runs cleanly.")
+        return 2
+    current = {name: result.counts for name, result in results.items() if result.details}
 
     baseline: dict[str, dict[str, int]] = (
         json.loads(baseline_path.read_text(encoding="utf-8"))
         if baseline_path.is_file()
         else {}
     )
+    baseline = {name: counts for name, counts in baseline.items() if name in results}
     regressions, improvements = compare_against_baseline(current, baseline)
+
+    if args.record:
+        if regressions and not args.allow_increase:
+            print(f"FAIL [ratchet]: --record would raise the baseline by {len(regressions)} entry/entries:")
+            for _checker, _key, summary in regressions:
+                print(f"  - {summary}")
+            print("\nFix them. Only when first adopting the harness on a legacy repo, add --allow-increase.")
+            return 1
+        baseline_path.parent.mkdir(parents=True, exist_ok=True)
+        baseline_path.write_text(json.dumps(current, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+        total = sum(sum(v.values()) for v in current.values())
+        print(f"OK [ratchet]: recorded baseline ({total} existing violation(s)) to {baseline_path}.")
+        return 0
+
+    for name, result in results.items():
+        if result.notices:
+            print(result.notices)
+        if result.details:
+            print(f"[{name}]: {sum(result.counts.values())} violation(s) found, compared against baseline below.")
+    print()
 
     if improvements:
         print(f"GREAT [ratchet]: {len(improvements)} entry/entries improved! Run `--record` to lock the lower baseline:")
@@ -121,8 +191,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if regressions:
         print(f"FAIL [ratchet]: {len(regressions)} new violation(s) exceed baseline:")
-        for item in regressions:
-            print(f"  - {item}")
+        for checker, key, summary in regressions:
+            print(f"  - {summary}")
+            for block in results[checker].details[key]:
+                print(f"  {block}")
         print("\nFix the newly introduced violations instead of raising the baseline.")
         return 1
 

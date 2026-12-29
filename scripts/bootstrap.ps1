@@ -20,6 +20,7 @@ if (-not (Test-Path $Target)) { New-Item -ItemType Directory -Force -Path $Targe
 $dstRoot = (Resolve-Path $Target).Path
 
 $items = @(
+    ".gitignore",
     "AGENTS.md",
     "CLAUDE.md",
     ".cursor/rules/harness.mdc",
@@ -99,5 +100,7 @@ Write-Host "`nDone: $copied file(s) copied, $skipped skipped." -ForegroundColor 
 Write-Host "Next steps:"
 Write-Host "  1. Edit harness/config.json (set your source roots & layer rules)."
 Write-Host "  2. Edit .github/CODEOWNERS (assign module owners)."
-Write-Host "  3. Run .\scripts\local-gate.ps1 to verify everything is green."
-Write-Host "  4. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."
+Write-Host "  3. TS scaffold only: cd web; npm install."
+Write-Host "  4. Existing codebase only: python harness/checks/ratchet.py --record --allow-increase (accept current debt once)."
+Write-Host "  5. Run .\scripts\local-gate.ps1 to verify everything is green."
+Write-Host "  6. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

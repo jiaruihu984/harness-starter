@@ -17,21 +17,13 @@ else
   exit 1
 fi
 
-echo "==> [pre-commit] Architecture & hard path-isolation boundaries"
-"$PY" harness/checks/check_architecture.py
-
-echo "==> [pre-commit] Stack freshness (obsolete deps & legacy configs)"
-"$PY" harness/checks/check_stack_freshness.py
-
-echo "==> [pre-commit] Test integrity (anti-skip / anti-tautology)"
-"$PY" harness/checks/check_test_integrity.py
-
-echo "==> [pre-commit] Python P0 safety invariants"
-"$PY" harness/checks/check_python_invariants.py
-
+CHECKERS="architecture stack test_integrity python"
 if command -v node >/dev/null 2>&1; then
-  echo "==> [pre-commit] TypeScript P0 safety invariants"
-  node harness/checks/check_ts_invariants.mjs
+  CHECKERS="$CHECKERS typescript"
 fi
+
+echo "==> [pre-commit] Hard boundaries, stack freshness, test integrity & P0 safety: $CHECKERS"
+# shellcheck disable=SC2086
+"$PY" harness/checks/ratchet.py --check --only $CHECKERS
 
 echo "PASS [pre-commit]: Hard boundaries & safety gates green."

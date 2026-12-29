@@ -6,48 +6,45 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-echo "==> [1/9] Harness integrity check"
+TESTS_RAN=0
+
+echo "==> [1/4] Harness integrity check"
 python3 harness/checks/check_harness_integrity.py
 
-echo "==> [2/9] Harness sensor self-tests (positive + negative proof)"
+echo "==> [2/4] Harness sensor self-tests (positive + negative proof)"
 python3 harness/checks/selftest.py
 
-echo "==> [3/9] Path-based architecture & boundary isolation"
-python3 harness/checks/check_architecture.py
+echo "==> [3/4] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)"
+python3 harness/checks/ratchet.py --check
 
-echo "==> [4/9] Comments, suppressions, hardcoded paths & expiry hygiene"
-python3 harness/checks/check_comments_and_hygiene.py
-
-echo "==> [5/9] Stack freshness (obsolete deps & legacy configs)"
-python3 harness/checks/check_stack_freshness.py
-
-echo "==> [6/9] Test integrity (anti-skip / anti-tautology)"
-python3 harness/checks/check_test_integrity.py
-
-echo "==> [7/9] Python AST invariant checks"
-python3 harness/checks/check_python_invariants.py
-
-echo "==> [8/9] TypeScript/JS structural invariant checks"
-node harness/checks/check_ts_invariants.mjs
-
-echo "==> [9/9] Project lint, typecheck & tests (auto-detected)"
+echo "==> [4/4] Project lint, typecheck & tests (auto-detected)"
+# harness/ ships its own self-tests; keep it out of the project's lint and test runs.
 if [ -f pyproject.toml ]; then
   if command -v uv >/dev/null 2>&1; then
-    uv run ruff check .
-    uv run pytest -q
+    uv run ruff check . --extend-exclude harness
+    uv run pytest -q --ignore=harness
   else
     if command -v ruff >/dev/null 2>&1; then
-      ruff check .
+      ruff check . --extend-exclude harness
     fi
-    pytest -q
+    pytest -q --ignore=harness
   fi
+  TESTS_RAN=1
 fi
 
 for dir in . frontend web obsidian-plugin; do
   if [ -f "$dir/package.json" ]; then
     (cd "$dir" && npm run lint --if-present && npm test --if-present)
+    if (cd "$dir" && node -e 'process.exit(JSON.parse(require("fs").readFileSync("package.json", "utf8")).scripts?.test ? 0 : 1)'); then
+      TESTS_RAN=1
+    fi
   fi
 done
 
 echo ""
-echo "ALL LOCAL GATES PASSED. Ready for git push & CI/CD."
+if [ "$TESTS_RAN" -eq 1 ]; then
+  echo "ALL LOCAL GATES PASSED (sensors + project tests). Ready for git push & CI/CD."
+else
+  echo "WARN [local-gate]: NO PROJECT TESTS RAN (no pyproject.toml, and no package.json with a \`test\` script)."
+  echo "Harness sensors passed, but project behavior is UNVERIFIED. Do not report this run as tested."
+fi
