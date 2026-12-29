@@ -12,19 +12,29 @@ Push-Location $repoRoot
 try {
     $testsRan = $false
 
-    Write-Host "==> [1/4] Harness integrity check" -ForegroundColor Cyan
+    Write-Host "==> [1/5] Harness integrity check" -ForegroundColor Cyan
     python harness/checks/check_harness_integrity.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [2/4] Harness sensor self-tests (positive + negative proof)" -ForegroundColor Cyan
+    Write-Host "==> [2/5] Harness sensor self-tests (positive + negative proof)" -ForegroundColor Cyan
     python harness/checks/selftest.py
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [3/4] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)" -ForegroundColor Cyan
+    Write-Host "==> [3/5] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)" -ForegroundColor Cyan
     python harness/checks/ratchet.py --check
     if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    Write-Host "==> [4/4] Project lint, typecheck & tests (auto-detected)" -ForegroundColor Cyan
+    Write-Host "==> [4/5] Changed tests to disclose in the PR (reported here, enforced in CI)" -ForegroundColor Cyan
+    foreach ($base in @("origin/main", "origin/master")) {
+        git rev-parse --verify --quiet $base | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            python harness/checks/check_test_changes.py --base $base --warn-only
+            if ($LASTEXITCODE -ne 0) { Write-Host "WARN [local-gate]: test-change audit could not run; CI will still enforce it." -ForegroundColor Yellow }
+            break
+        }
+    }
+
+    Write-Host "==> [5/5] Project lint, typecheck & tests (auto-detected)" -ForegroundColor Cyan
     # harness/ ships its own self-tests; keep it out of the project's lint and test runs.
     if (Test-Path "pyproject.toml") {
         if (Get-Command uv -ErrorAction SilentlyContinue) {

@@ -8,16 +8,25 @@ cd "$REPO_ROOT"
 
 TESTS_RAN=0
 
-echo "==> [1/4] Harness integrity check"
+echo "==> [1/5] Harness integrity check"
 python3 harness/checks/check_harness_integrity.py
 
-echo "==> [2/4] Harness sensor self-tests (positive + negative proof)"
+echo "==> [2/5] Harness sensor self-tests (positive + negative proof)"
 python3 harness/checks/selftest.py
 
-echo "==> [3/4] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)"
+echo "==> [3/5] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)"
 python3 harness/checks/ratchet.py --check
 
-echo "==> [4/4] Project lint, typecheck & tests (auto-detected)"
+echo "==> [4/5] Changed tests to disclose in the PR (reported here, enforced in CI)"
+for base in origin/main origin/master; do
+  if git rev-parse --verify --quiet "$base" >/dev/null; then
+    python3 harness/checks/check_test_changes.py --base "$base" --warn-only \
+      || echo "WARN [local-gate]: test-change audit could not run; CI will still enforce it."
+    break
+  fi
+done
+
+echo "==> [5/5] Project lint, typecheck & tests (auto-detected)"
 # harness/ ships its own self-tests; keep it out of the project's lint and test runs.
 if [ -f pyproject.toml ]; then
   if command -v uv >/dev/null 2>&1; then

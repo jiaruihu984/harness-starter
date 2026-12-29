@@ -63,31 +63,3 @@ jobs:
               (cd "$dir" && { if [ -f package-lock.json ]; then npm ci; else npm install; fi; } && npm run lint --if-present && npm test --if-present)
             fi
           done
-
-  pr-evidence-gate:
-    name: PR Proof & Local AICR Check
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    steps:
-      - name: Verify PR includes Local AICR Verdict & Verification Proof
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-        run: |
-          python3 - <<'PY'
-          import os, re, sys
-          body = os.environ.get("PR_BODY") or ""
-          missing = []
-          if "AICR Verdict" not in body or not re.search(r"\b(APPROVE|PASS)\b", body):
-              missing.append("Local AICR Verdict (`APPROVE`)")
-          if "AICR Score" not in body or re.search(r"AICR Score.*__/100", body):
-              missing.append("Filled Local AICR Score (replace `__/100`)")
-          if "Empirical Verification Evidence" not in body:
-              missing.append("Empirical Verification Evidence section")
-          if missing:
-              print("FAIL [pr-evidence-gate]: Missing required MR acceptance fields:")
-              for item in missing:
-                  print(f"  - {item}")
-              print("\nRun `/aicr` and `scripts/local-gate.{ps1,sh}` locally, then update the PR description.")
-              sys.exit(1)
-          print("OK [pr-evidence-gate]: PR carries Local AICR Verdict, Score, and Verification Proof.")
-          PY

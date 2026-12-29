@@ -35,7 +35,8 @@ $items = @(
     "scripts/local-gate.sh",
     ".github/CODEOWNERS",
     ".github/PULL_REQUEST_TEMPLATE.md",
-    ".github/workflows/ci-gate.yml"
+    ".github/workflows/ci-gate.yml",
+    ".github/workflows/pr-evidence.yml"
 )
 
 $copied = 0

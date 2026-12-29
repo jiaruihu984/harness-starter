@@ -41,6 +41,7 @@ ITEMS=(
   ".github/CODEOWNERS"
   ".github/PULL_REQUEST_TEMPLATE.md"
   ".github/workflows/ci-gate.yml"
+  ".github/workflows/pr-evidence.yml"
 )
 
 COPIED=0
