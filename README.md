@@ -45,6 +45,7 @@ src/<app>/
 | `HYG-CMT-01` / `HYG-SUP-01` / `HYG-ANY-01` / `HYG-DEAD-01` | Unlinked `TODO`/`HACK`/`workaround` comments, bare `# noqa`/`@ts-ignore`/`eslint-disable`, TS `any`, commented-out code corpses |
 | `HYG-EXP-01` / `HYG-PATH-01` | Expired `until:YYYY-MM-DD` on `harness-allow`; hardcoded personal machine paths (`C:\Users\...`, `/Users/...`, `/home/...`) |
 | `TEST-CHEAT-01` / `TEST-CHEAT-02` | Unlinked skipped/disabled tests (`@pytest.mark.skip`, `it.skip`, `xit`) and tautologies (`assert True`, `expect(true).toBe(true)`) |
+| `TEST-CHEAT-03` | PRs that change, remove, or disable an existing test without naming it and giving a reason in the **Test Integrity Audit** |
 | `STACK-OBS-01` / `STACK-OBS-02` | Obsolete packages (`moment`, `request`, `react-scripts`, `tslint`, `node-sass`, `python-jose`, `nose`, `pycrypto`), legacy `.eslintrc.*`, and removed Python stdlib (`distutils`, `imp`, `optparse`, `pkg_resources`) |
 | `PY-*` / `TS-*` | Non-atomic file writes, nested `pool.connection()`, `shell=True`/`cmd.exe /c`, timeout-less HTTP, naive `datetime.now()`, bare `except`, raw `innerHTML`, unvalidated `JSON.parse as T`, leaked `setInterval`, `console.log` |
 

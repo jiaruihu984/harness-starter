@@ -7,7 +7,7 @@
 
 ## Zero-Code-Reading Owner Brief (Read This First)
 
-- **Test Integrity Audit**: <!-- `0 existing tests weakened/skipped/deleted` OR list EVERY modified/deleted test & reason -->
+- **Test Integrity Audit**: <!-- `0 existing tests changed` OR one indented line per file, checked by CI: - `path/to/test`: removed `test_name`; reason in plain language -->
 - **Irreversible / Paid / External Side Effects**: <!-- `None` OR exact dry-run preview + rollback plan -->
 - **Single-Source Contracts & Env Sync**: <!-- Contract source + all synced consumers; `.env.example` & lockfile updated (or `N/A`) -->
 

@@ -13,7 +13,8 @@ Proves empirically ("a check you've never seen fail proves nothing"):
   7. Clean starter skeletons (`templates/python-skeleton`, `templates/ts-skeleton`) pass ALL sensors.
   8. The danger guard blocks destructive commands and `.env` reads without false alarms, and
      pre-push refuses remote history rewrites and branch deletions.
-  9. `check_harness_integrity.py` passes on this repository.
+  9. Changed, removed, or disabled tests are blocked until the PR explains them.
+  10. `check_harness_integrity.py` passes on this repository.
 """
 from __future__ import annotations
 
@@ -432,6 +433,11 @@ def test_gate_and_pre_push() -> None:
         assert res.returncode == 0, f"Recorded legacy debt must not block the push:\n{res.stdout}\n{res.stderr}"
 
 
+def test_test_change_audit() -> None:
+    res = _run([sys.executable, str(ROOT / "harness" / "checks" / "selftest_test_changes.py")])
+    assert res.returncode == 0, f"Test-change audit self-test failed:\n{res.stdout}\n{res.stderr}"
+
+
 def test_danger_guard() -> None:
     res = _run(["node", str(ROOT / "harness" / "guards" / "danger_guard.selftest.mjs")])
     assert res.returncode == 0, f"Danger guard self-test failed:\n{res.stdout}\n{res.stderr}"
@@ -501,11 +507,12 @@ def main() -> int:
     test_ratchet_fails_closed_on_checker_crash()
     test_ratchet_ignores_advisory_warnings()
     test_gate_and_pre_push()
+    test_test_change_audit()
     test_danger_guard()
     test_pre_push_refuses_history_rewrites()
     test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, danger-guard, skeleton, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, test-change, danger-guard, skeleton, and integrity self-tests passed.")
     return 0
 
 
