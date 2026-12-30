@@ -4,6 +4,8 @@
 Encodes @poteto's `no-comments` / Comment Sicko + `/correct` rules mechanically:
   HYG-CMT-01   Ban unlinked workaround/excuse comments (`TODO`, `FIXME`, `HACK`, `XXX`,
                `workaround`, `fine for now`, `too risky`, `do not remove`) without an issue/RFC link.
+  HYG-CMT-02   Ban every other comment in product code unless it carries a URL.
+               Docstrings, JSDoc, license headers and tool directives are not comments in this sense.
   HYG-SUP-01   Ban bare linter/type suppressions (`# noqa`, `# type: ignore`, `// eslint-disable`,
                `// @ts-expect-error`) lacking a rule code + reason, and ban `@ts-ignore`/`@ts-nocheck`.
   HYG-ANY-01   Ban unsafe TypeScript `any` escapes (`as any`, `: any`, `<any>`).
@@ -31,6 +33,16 @@ EXCUSE_RE = re.compile(
     re.IGNORECASE,
 )
 ISSUE_LINK_RE = re.compile(r"(?:#\d+|https?://\S+|[A-Z]{2,10}-\d+)")
+
+# Read by a tool or a lawyer rather than by the next agent.
+DIRECTIVE_RE = re.compile(
+    r"^(?:#!|/\*\*|///|(?:#|//|/\*)[!@#\s]*(?:harness-allow|noqa|type:|pyright:|mypy:|ruff:|fmt:|isort:|pylint:|pragma|-\*-|"
+    r"@?ts-|eslint-|prettier-ignore|biome-|oxlint-|jshint|istanbul|c8|v8|webpack|@vite|__PURE__|@jsx|(?:end)?region\b|"
+    r"source(?:Mapping)?URL|SPDX|copyright|licen[cs]e|\(c\)))",
+    re.IGNORECASE,
+)
+
+URL_RE = re.compile(r"https?://[\w-]+(?:\.[\w-]+)+")
 
 ALLOW_RE = re.compile(
     r"(?:#|//)\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$"
@@ -232,6 +244,31 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
             )
         corpse_streak.clear()
 
+    # Consecutive full-line comments read as one, so a link anywhere in the block covers all of it.
+    blocks: list[list[tuple[int, str]]] = []
+    last_full_line = -99
+    for lineno, text, is_full in comments:
+        if is_full and lineno == last_full_line + 1:
+            blocks[-1].append((lineno, text))
+        else:
+            blocks.append([(lineno, text)])
+        last_full_line = lineno + text.count("\n") if is_full else -99
+    for block in blocks:
+        plain = [(n, t) for n, t in block if not DIRECTIVE_RE.match(t.strip()) and t.strip("#/*! \t")]
+        if profile == "lean" or not plain or any(URL_RE.search(t) for _, t in block):
+            continue
+        if DIRECTIVE_RE.match(block[0][1].strip()) and re.search(r"SPDX|copyright|licen[cs]e", block[0][1], re.IGNORECASE):
+            continue
+        lineno, text = next(((n, t) for n, t in plain if EXCUSE_RE.search(t)), plain[0])
+        excuse = EXCUSE_RE.search(text)
+        report(
+            lineno,
+            "HYG-CMT-01" if excuse else "HYG-CMT-02",
+            f"{'Excuse/workaround' if excuse else 'Unlinked'} comment: `{text.strip().splitlines()[0][:90]}`.",
+            "Comments go stale and the next agent copies them. Delete it and make the code say it (name, type, test), "
+            "or link the outside cause it depends on (a URL; `#123` is not enough). See `/no-comments`.",
+        )
+
     prev_corpse_line = -99
     for lineno, text, is_full in comments:
         # 1. HYG-EXP-01: Audit every harness-allow annotation
@@ -312,17 +349,7 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
                     "Fix the violation, or scope to `// eslint-disable-next-line <rule-id> -- <reason>`.",
                 )
 
-        # 3. HYG-CMT-01: Excuse / workaround comments (strict=error, standard=warn, lean=off)
-        if profile != "lean" and EXCUSE_RE.search(text) and not ISSUE_LINK_RE.search(text):
-            report(
-                lineno,
-                "HYG-CMT-01",
-                f"Unlinked excuse/workaround comment: `{text.strip()[:90]}`.",
-                "Fix the root cause, encode claimed constraints as a type/lint/test (see /no-comments), or link a tracked issue (`#123` / URL).",
-                severity="error" if profile == "strict" else "warn",
-            )
-
-        # 4. HYG-DEAD-01: Commented-out code corpses (full-line comments only)
+        # 3. HYG-DEAD-01: Commented-out code corpses (full-line comments only)
         inner = re.sub(r"^(?:#|//)+\s*", "", text.strip())
         if is_full and CODE_CORPSE_RE.match(inner):
             if lineno == prev_corpse_line + 1 or not corpse_streak:
@@ -336,7 +363,7 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
 
     flush_corpse()
 
-    # 5. HYG-ANY-01: Unsafe TypeScript `any`
+    # 4. HYG-ANY-01: Unsafe TypeScript `any`
     if path.suffix in {".ts", ".tsx"}:
         for idx, code in enumerate(ts_code_lines, start=1):
             if TS_ANY_RE.search(code):
@@ -347,7 +374,7 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
                     "Use `unknown` at external boundaries and parse/narrow into a concrete domain type (see .harness/principles.md).",
                 )
 
-    # 6. HYG-PATH-01: Hardcoded personal machine paths
+    # 5. HYG-PATH-01: Hardcoded personal machine paths
     scan_lines = raw_lines if is_py else ts_code_lines
     for idx, line in enumerate(scan_lines, start=1):
         if is_py and line.lstrip().startswith("#"):

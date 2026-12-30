@@ -8,16 +8,23 @@
 ## Zero-Code-Reading Owner Brief (Read This First)
 
 - **Test Integrity Audit**: <!-- `0 existing tests changed` OR one indented line per file, checked by CI: - `path/to/test`: removed `test_name`; reason in plain language -->
+- **No New Tests Because**: <!-- Only when a code change adds no test: the real reason. Delete this line otherwise. -->
 - **Irreversible / Paid / External Side Effects**: <!-- `None` OR exact dry-run preview + rollback plan -->
 - **Single-Source Contracts & Env Sync**: <!-- Contract source + all synced consumers; `.env.example` & lockfile updated (or `N/A`) -->
 
-## Local AICR Score & Verdict (Stage 2 — Author ≠ Reviewer)
+## Live Verdict
 
-- **AICR Verdict**: `APPROVE` <!-- Must be APPROVE (>=85, 0 P0, 0 P1) before requesting Owner review -->
-- **AICR Score**: `__/100` (Correctness `__/25` · Data/Concurrency `__/20` · Security `__/15` · Architecture/Hygiene `__/15` · Proof `__/15` · Spec/Obs `__/10`)
-- **Confirmed Findings Resolved**: <!-- List resolved P0/P1 findings or "None" -->
-- **Dropped Guesses**: <!-- Count of unverified nitpicks dropped by proof filter -->
-- **Horizontal Sibling Sweep**: <!-- Pattern grepped & count of sibling callsites verified -->
+<!-- Written by an agent that did NOT write this change. Get the section with:
+python3 harness/checks/check_live_verdict.py --base origin/main --template
+CI rejects a missing, failing or outdated verdict. Docs-only changes do not need one. -->
+
+- **Verdict**: <!-- PASS | PASS+NOTES | FAIL -->
+- **Diff**:
+- **Ran**:
+- **Before**:
+- **After**:
+- **Evidence**:
+- **Notes**:
 
 ## Empirical Verification Evidence (Review Proof, Not Code)
 

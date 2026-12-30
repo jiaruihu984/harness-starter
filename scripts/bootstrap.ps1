@@ -38,6 +38,7 @@ $items = @(
     ".github/CODEOWNERS",
     ".github/PULL_REQUEST_TEMPLATE.md",
     ".github/workflows/ci-gate.yml",
+    ".github/workflows/live-verify.yml",
     ".github/workflows/pr-evidence.yml"
 )
 
@@ -63,7 +64,7 @@ function Copy-TreeSafe([string]$srcBase, [string]$dstPrefix = "") {
         Get-ChildItem -Path $srcBase -Recurse -File | Where-Object {
             $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and
             $_.Extension -ne '.pyc' -and
-            $_.Name -ne '.last-gate-ok'
+            $_.FullName -notmatch '[\\/]\.harness[\\/]evidence[\\/]'
         } | ForEach-Object {
             $subRel = $_.FullName.Substring($srcBase.Length + 1)
             $dstRel = if ($dstPrefix) { Join-Path $dstPrefix $subRel } else { $subRel }
@@ -102,9 +103,10 @@ if (Test-Path (Join-Path $dstRoot ".git")) {
     Write-Host "  [hook] Activated git core.hooksPath = .githooks" -ForegroundColor Cyan
 }
 
-if (-not (Select-String -Path (Join-Path $dstRoot ".claude/settings.json") -Pattern "danger_guard.mjs" -SimpleMatch -Quiet)) {
-    Write-Host "  [ACTION] .claude/settings.json already existed, so the dangerous-command guard is NOT active." -ForegroundColor Yellow
-    Write-Host "           Merge 'permissions.deny' and 'hooks.PreToolUse' from $srcRoot/.claude/settings.json into it." -ForegroundColor Yellow
+$settingsText = Get-Content -Raw (Join-Path $dstRoot ".claude/settings.json")
+if (-not ($settingsText.Contains("danger_guard.mjs") -and $settingsText.Contains("stop_gate_hook.py"))) {
+    Write-Host "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active." -ForegroundColor Yellow
+    Write-Host "           Merge 'permissions.deny' and every 'hooks' entry from $srcRoot/.claude/settings.json into it." -ForegroundColor Yellow
 }
 
 Write-Host "`nDone: $copied file(s) copied, $skipped skipped." -ForegroundColor Cyan
@@ -113,5 +115,6 @@ Write-Host "  1. Edit harness/config.json (set your source roots & layer rules).
 Write-Host "  2. Edit .github/CODEOWNERS (assign module owners)."
 Write-Host "  3. TS scaffold only: cd web; npm install."
 Write-Host "  4. Existing codebase only: python harness/checks/ratchet.py --record --allow-increase (accept current debt once)."
-Write-Host "  5. Run .\scripts\local-gate.ps1 to verify everything is green."
-Write-Host "  6. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."
+Write-Host "  5. Run /create-verification-skill so the gate can launch the app (product code cannot be pushed without it)."
+Write-Host "  6. Run .\scripts\local-gate.ps1 to verify everything is green."
+Write-Host "  7. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

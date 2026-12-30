@@ -15,8 +15,10 @@ Triggered for long unattended runs ("keep going until X passes", multi-package m
 4. **Keep or discard**:
    - Verified progress → commit cleanly.
    - No progress or regression → discard/revert immediately (never let failed edits accumulate).
-5. Append one row to `.harness/tasks/decisions.tsv` (`timestamp`, `phase`, `decision`, `reason`, `evidence`, `outcome`).
+5. Append one row to `.harness/tasks/<slug>/decisions.tsv` as it happens, with evidence as `commit:<sha>`, `file:<path>`, `url:<link>` or `none:<reason>`. Never edit an old row: append a correction.
 6. **Stop-the-line escape hatch**: Never silently relax the finish condition to declare victory. If blocked or plateaued after genuine pivots, checkpoint cleanly and write why you stopped.
 
 ## Morning Audit
-- Summarize what changed in plain language, list every decision awaiting human approval (with pick, evidence, and risk), and run an independent reviewer over `decisions.tsv` + final diff to flag `Attention` items first.
+1. `python3 harness/checks/check_decision_log.py` proves the evidence exists and no row was rewritten (`TASK-LOG-01`, also in the gate).
+2. A fresh agent then checks the log is **true**. For every row: open the evidence, and confirm it shows what the row says. Then walk `git log` the other way: every real change needs a row. It reports each row as `true`, `overstated` or `false`, and appends corrections.
+3. Report in plain language: what changed, what the audit found wrong, and every decision waiting for the owner. Stopping mid-way? Use `/pause-resume`.

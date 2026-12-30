@@ -1,6 +1,6 @@
 # Harness Starter Kit (v3.0 — Live-Loop Edition)
 
-> **Self-evolving Harness Engineering template for AI coding agents** — fusing **Lauren Tan (`@poteto` / `pstack` / Dune Architecture)** principles with **big-tech AICR + 4-stage CI/Owner acceptance**.
+> **Self-evolving Harness Engineering template for AI coding agents** — fusing **Lauren Tan (`@poteto` / `pstack` / Dune Architecture)** principles with **live verification by an independent agent + 4-stage CI/Owner acceptance**.
 
 Clone, click **Use this template**, or bootstrap directly into any Python / TypeScript / Fullstack repository so coding agents immediately obey path-based isolation, mechanical lints, pre-commit hooks, proof-first verification, and self-evolving rules from Day 1.
 
@@ -62,7 +62,7 @@ Control strictness with one field in `harness/config.json` (`"profile": "lean" |
 | **`strict`** | High-volume multi-developer production repos | Every rule including 400-line cap, `utils` ban, unlinked `TODO` ban, mandatory `until:YYYY-MM-DD` expiry | — |
 
 - **`pre-commit`** stays fast and low-friction (hard boundaries + P0 safety + obsolete stacks only); comment/TODO hygiene runs before push (`local-gate` / `pre-push` / CI).
-- **Fast Path**: Small, obvious edits need only real verification proof — save `/reframe-spec` and full `/aicr` scorecards for cross-module or risky changes.
+- **Fast Path**: Small, obvious edits need only real verification proof — save `/reframe-spec` and `/aicr` bug hunts for cross-module or risky changes.
 
 ## 3. Four-Stage Acceptance Workflow
 
@@ -71,9 +71,9 @@ Stage 1: Understand & Scope     (/playbook, /understand, /reframe-spec, .harness
    ↓
 Stage 2: Build & Self-Verify    (/tdd, /no-comments, .githooks/pre-commit, verify-<app>)
    ↓
-Stage 3: Local AICR + Hard Gate (/aicr [Author != Reviewer, >=85, 0 P0/P1] + scripts/local-gate.*)
+Stage 3: Run It For Real        (scripts/local-gate.* runs the app + /verify-change by an agent that did not write it)
    ↓
-Stage 4: CI/CD + Module Owner   (ci-gate.yml + CODEOWNERS + /correct / /evolve-rule graduation)
+Stage 4: CI/CD + Module Owner   (ci-gate, pr-evidence, live-verify, /pr-followup + CODEOWNERS + /correct / /evolve-rule graduation)
 ```
 
 ---
@@ -112,6 +112,10 @@ git config core.hooksPath .githooks
 python3 harness/checks/ratchet.py --record --allow-increase
 ```
 
+Upgrading an older copy of this harness? Run it once more: `useEffect`, raw timers and unlinked comments are now blocked, and the scanned folders grew.
+
+**Teach the gate to run your app.** Product code cannot be pushed until `live_verify.command` in `harness/config.json` launches and checks the real app. Tell your agent to run `/create-verification-skill`.
+
 Then simply tell your AI agent in plain words:
 > *"我想做一个 XXX，带我走 `/kickoff` 从 0 启动。"*
 
@@ -129,16 +133,16 @@ Tell your agent:
 
 - **Concise Entry Contracts**: [`AGENTS.md`](AGENTS.md) (≤80 lines), [`CLAUDE.md`](CLAUDE.md) (≤40 lines), [`.cursor/rules/harness.mdc`](.cursor/rules/harness.mdc)
 - **Engineering Decision, Zero-Code-Reading & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering, Modern Mainstream Stack Only, Subagent Delegation/Isolation, Anti-Reward-Hacking Test Integrity, Irreversible/Paid Action Gate, Single-Source Contracts, and Reproducible `.env.example`/Lockfile Discipline.
-- **Live Runtime Hooks** ([`.claude/settings.json`](.claude/settings.json)): `PreToolUse` dangerous-command & `.env` guard ([`danger_guard.mjs`](harness/guards/danger_guard.mjs)), instant single-file `PostToolUse` invariant check (`post_edit_hook.py`), and `Stop` unverified-edit gate (`stop_gate_hook.py`). `pre-push` also refuses history rewrites from any tool.
-- **Physical Git Hooks, Fast Inner Loop & Worktree Tools**: [`.githooks/pre-commit`](.githooks/pre-commit), [`.githooks/pre-push`](.githooks/pre-push), `scripts/local-gate.{ps1,sh} --fast` (<10s changed-file inner loop), and `scripts/worktree.{ps1,sh}` (`new` with dependency links, `audit`, safe `cleanup`).
+- **Live Runtime Hooks** ([`.claude/settings.json`](.claude/settings.json)): `PreToolUse` dangerous-command & `.env` guard ([`danger_guard.mjs`](harness/guards/danger_guard.mjs)), instant single-file `PostToolUse` invariant check (`post_edit_hook.py`), and `SessionStart`/`Stop` unverified-work gate (`stop_gate_hook.py`). `pre-push` also refuses history rewrites from any tool.
+- **Physical Git Hooks, Fast Inner Loop & Worktree Tools**: [`.githooks/pre-commit`](.githooks/pre-commit), [`.githooks/pre-push`](.githooks/pre-push), `scripts/local-gate.{ps1,sh} --fast` (sensors + project tests), and `scripts/worktree.{ps1,sh}` (`new` with dependency links, `audit`, safe `cleanup`).
 - **Zero-Dependency Mechanical Sensors** ([`harness/checks/`](harness/checks/)):
-  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_test_changes.py` · `check_diff_discipline.py` · `check_python_invariants.py` (incl. ReDoS) · `check_ts_invariants.mjs` (incl. ReDoS) · `post_edit_hook.py` · `stop_gate_hook.py` · `ratchet.py` · `selftest.py`
+  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_test_changes.py` · `check_diff_discipline.py` · `check_live_verify.py` · `check_live_verdict.py` · `check_decision_log.py` · `check_python_invariants.py` (incl. ReDoS) · `check_ts_invariants.mjs` (incl. ReDoS) · `post_edit_hook.py` · `stop_gate_hook.py` · `ratchet.py` · `selftest.py`
 - **Strict Stack Configs** ([`configs/`](configs/)): `ruff.toml` (with `TID251` banned-api remediation), `pyrightconfig.json`, `eslint.config.mjs` (path-isolation `no-restricted-imports`), `tsconfig.strict.json`
 - **Self-Explaining Skeletons** ([`templates/`](templates/)): runnable `python-skeleton/` and `ts-skeleton/` demonstrating every boundary cleanly
 - **Self-Evolving Knowledge Base** ([`.harness/`](.harness/)):
-  - `principles.md` (24 steer-by-name principles) · `playbooks/` (7 structured playbooks incl. `multi-slice.md` Matcha coordinator) · `memory/` (cross-session Markdown memory) · `ratchet-baseline.json` · `invariants.md` · `boundaries.md` · `pitfalls/01..08` · `evolution-log.md` · `templates/`
-- **17 Dual-Synced Skills** (`.agents/skills/` & `.claude/skills/`):
-  - `kickoff` · `playbook` · `understand` · `sharpen` · `reframe-spec` · `new-project` · `tdd` · `no-comments` · `weed` · `horizontal-sweep` · `no-prose` · `create-verification-skill` · `blast-radius` · `benchmark-checklist` · `aicr` · `correct` · `evolve-rule`
+  - `principles.md` (24 steer-by-name principles) · `playbooks/` (7 structured playbooks incl. `multi-slice.md` Matcha coordinator) · `memory/` (cross-session Markdown memory) · `ratchet-baseline.json` · `invariants.md` · `boundaries.md` · `pitfalls/01..09` · `evolution-log.md` · `templates/`
+- **21 Dual-Synced Skills** (`.agents/skills/` & `.claude/skills/`):
+  - `kickoff` · `playbook` · `understand` · `sharpen` · `reframe-spec` · `new-project` · `tdd` · `no-comments` · `weed` · `horizontal-sweep` · `no-prose` · `create-verification-skill` · `maintain-verification-skill` · `verify-change` · `pr-followup` · `pause-resume` · `blast-radius` · `benchmark-checklist` · `aicr` · `correct` · `evolve-rule`
 
 ---
 

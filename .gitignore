@@ -4,7 +4,7 @@
 !.env.example
 *.pem
 *.key
-.harness/.last-gate-ok
+.harness/evidence/
 .worktrees/
 
 # Python

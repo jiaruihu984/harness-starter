@@ -24,13 +24,15 @@ Create:
    - **Cleanup**: How to shut down processes and delete scratch state **without deleting captured proof artifacts**.
 2. **`features/` Feature Map** (using `.harness/templates/feature-map.md`):
    - `features/README.md` index of all major user-facing features.
-   - One `<feature>.md` per feature (`Entry`, `Drive`, `Expected Proof`, `Cleanup`).
+   - One `<feature>.md` per feature (`Source`, `Entry`, `Drive`, `Expected Proof`, `Cleanup`).
+3. **One gate command**: a script in `verify/` that launches the app, drives the core features, checks the results, writes proof into `$HARNESS_EVIDENCE_DIR`, cleans up, and exits non-zero on any failure. Put it in `harness/config.json` as `live_verify.command`. The full gate, pre-push and CI run it, and refuse product code without it (`LIVE-VERIFY-01`).
 
 ## Step 3 — End-to-End Self-Proof (Mandatory Before Handoff)
 Before delivering the new skill, execute it end-to-end ONCE:
 1. Run **Launch** → **Doctor** → **Drive** one feature → save **Evidence** → run **Cleanup**.
 2. Confirm the evidence file still exists and is readable AFTER cleanup.
-3. If any step fails, fix the verification skill before handing it over. Never ship an untested verification skill.
+3. Break the app on purpose once and confirm the gate command fails. A check never seen failing proves nothing.
+4. If any step fails, fix the verification skill before handing it over. Never ship an untested verification skill.
 
 ## Layer 4+ — Exploratory UI Fuzzing (Playwright / Bombadil Mindset)
 For web or desktop UIs, fixed happy-path scripts miss weird user sequences. Add an optional **autonomous exploration pass** (Playwright/CDP monkey-walk: random valid clicks, rapid double-submits, browser back/forward, mid-flight reload, viewport resize, offline/500 fault injection) asserting universal invariants:
@@ -44,4 +46,4 @@ Example tests rarely hit rare interleavings. ONLY when building **high-cost stat
 - **Mandatory Validity Proof**: First demonstrate the check **failing** on a deliberately broken variant of the logic (*"a check you've never seen fail proves nothing"*).
 
 ## Ongoing Maintenance
-Keep the feature map honest: whenever a feature changes or a scheduled audit runs, check every mapped feature against live source + one live pass. Never edit the verification skill to hide a real product regression—report the regression instead.
+Use `/maintain-verification-skill` whenever a feature changes, and on a schedule.

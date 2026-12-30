@@ -246,6 +246,26 @@ function checkFile(filePath, rel, cfg) {
       );
     }
 
+    // TS-EFFECT-01: Raw effect hooks in product code
+    if (/(?:^|[^\w])use(?:Layout|Insertion)?Effect\s*[(<]/.test(code)) {
+      report(
+        line,
+        "TS-EFFECT-01",
+        "`useEffect` in product code hides data flow and breeds loops, races and stale state.",
+        "Compute it during render, do it in the event handler, reset with `key`, or load through the project's query library. Syncing with an outside system belongs in one named hook under `primitives/`.",
+      );
+    }
+
+    // TS-TIMER-01: Raw timers used to paper over ordering bugs
+    if (/(?:^|[^\w.]|\b(?:window|globalThis|self)\.)(?:setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)\s*\(/.test(code)) {
+      report(
+        line,
+        "TS-TIMER-01",
+        "A raw timer usually hides an ordering bug, and the next agent copies it.",
+        "Fix the real cause: await the event or state you are waiting for. A genuine delay goes through `scope.setTimeout(...)` from `primitives/async-scope`, which also cleans up.",
+      );
+    }
+
     // TS-TYPE-01: Unvalidated JSON.parse(...) cast via `as`
     if (/\bJSON\.parse\s*\([^)]*\)\s+as\b/.test(code)) {
       report(

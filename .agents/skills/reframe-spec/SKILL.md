@@ -27,7 +27,7 @@ Write a concise spec using `.harness/templates/feature-spec.md` (**under 1 page*
   2. Transient error followed by user retry,
   3. Account switch / unmount / cancellation mid-operation,
   4. Boundary/malformed inputs (`\x00`, empty, max size, Windows paths).
-- **Mandatory Objective Acceptance Criteria**: exact commands, negative tests, and target `/aicr` threshold (`APPROVE` ≥ 85, `0 P0`, `0 P1`).
+- **Mandatory Objective Acceptance Criteria**: exact commands, negative tests, and the user steps a `/verify-change` verifier must see pass.
 
 ### 3. Clean Handoff
 - Confirm approval of the 1-page spec, execute cleanly (in a fresh context if the interview was long), and delete/archive `.harness/tasks/<slug>.md` once merged (`/no-prose`).

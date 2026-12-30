@@ -6,13 +6,17 @@ keep PRs narrow" existed only as prose. Inspects `git diff` directly so zero-cod
 owners NEVER have to rely solely on an agent's self-report.
 
 Rules:
-  DIFF-TEST-01    Production source changed >= threshold lines with 0 test file changes.
+  DIFF-TEST-01    Production source changed >= threshold lines without adding a test or assertion.
   DIFF-ASSERT-01  Test file deleted, test function deleted, or net assertions decreased
                   (`removed > added`) — catches silent test weakening / reward hacking.
   DIFF-SIZE-01    Oversized mega-diff (>15 files or >600 lines in standard = WARN;
                   >20 files or >800 lines in strict = FAIL) encouraging narrow PRs.
 
-Explicit operator overrides (must be intentional):
+On a PR (`--base`) both exits are visible to the owner in the PR description:
+  DIFF-TEST-01    accepts a `**No New Tests Because**: <reason>` line.
+  DIFF-ASSERT-01  is only reported, because TEST-CHEAT-03 already demands a reason for each file.
+
+Local overrides for a commit (must be intentional, and disclosed in the PR):
   HARNESS_ALLOW_NO_TESTS=1   Skip DIFF-TEST-01 for pure config/refactor commits.
   HARNESS_ACK_TEST_CHANGE=1  Acknowledge an intentional test deletion/rewrite after review.
 """
@@ -27,12 +31,15 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
-PROD_PREFIXES = ("src/", "web/src/", "frontend/src/", "packages/", "obsidian-plugin/src/", "app/")
-CODE_EXTS = (".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".go", ".rs")
+from gate_state import GitError, git, is_product, worktree_tree
 
-ASSERT_RE = re.compile(
-    r"^\s*(?:assert\b|self\.assert\w+\s*\(|pytest\.raises\s*\(|expect\s*\(|assert\.\w+\s*\()"
+CODE_EXTS = (
+    ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte",
+    ".go", ".rs", ".java", ".kt", ".swift", ".rb", ".php", ".cs",
 )
+TOOLING_RE = re.compile(r"(^|/)(scripts|verify|docs|examples|migrations|node_modules|dist|build)/|\.config\.\w+$|\.d\.ts$")
+
+ASSERT_RE = re.compile(r"^(?!\s*(?:#|//|\*|/\*|import\b|from\b)).*(?:\bassert\w*\b|\bexpect\w*\s*[(.!]|\braises\s*\(|\.should\b)")
 TEST_DEF_RE = re.compile(
     r"^\s*(?:async\s+def\s+test_\w+|def\s+test_\w+|(?:it|test)\s*\(\s*['\"`])"
 )
@@ -73,55 +80,44 @@ def _is_prod_code(rel: str) -> bool:
         return False
     if not norm.endswith(CODE_EXTS):
         return False
-    if norm.startswith(("harness/", "templates/", "configs/", ".harness/", "scripts/")):
-        return False
-    return norm.startswith(PROD_PREFIXES) or "/" not in norm
+    return is_product(norm) and not TOOLING_RE.search(norm)
 
 
-def _git(args: list[str], cwd: Path) -> tuple[int, str]:
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
-    return proc.returncode, proc.stdout or ""
+def _adds_a_check(stats: FileDiffStats) -> bool:
+    """A comment or import in a test file proves nothing; test data (golden files) may."""
+    if stats.path.endswith(CODE_EXTS):
+        return stats.assertions_added + stats.test_defs_added > 0
+    return stats.added > 0
 
 
-def _resolve_diff_args(cwd: Path, staged: bool, base: str | None) -> list[str]:
-    if staged:
-        return ["diff", "--cached", "--unified=0", "--no-color"]
+def _no_tests_reason() -> str:
+    """The owner-visible reason in the PR description, if there is one."""
+    body = re.sub(r"<!--.*?(-->|\Z)", "", os.environ.get("PR_BODY", ""), flags=re.DOTALL)
+    match = re.search(r"\*\*No New Tests Because\*\*:[ \t]*(.+)", body)
+    reason = match.group(1).strip("`* \r") if match else ""
+    return reason if len(reason) >= 15 else ""
+
+
+def _diff_range(cwd: Path, staged: bool, base: str | None) -> list[str] | None:
+    """Two trees to compare; None when the repository has no commit to compare with."""
     if base:
-        return ["diff", f"{base}...HEAD", "--unified=0", "--no-color"]
-    # Auto: prefer staged if any, else working tree vs HEAD
-    rc, st = _git(["diff", "--cached", "--name-only"], cwd)
-    if rc == 0 and st.strip():
-        return ["diff", "--cached", "--unified=0", "--no-color"]
-    return ["diff", "HEAD", "--unified=0", "--no-color"]
-
-
-def _resolve_status_args(cwd: Path, staged: bool, base: str | None) -> list[str]:
-    if staged:
-        return ["diff", "--cached", "--name-status", "--no-color"]
-    if base:
-        return ["diff", f"{base}...HEAD", "--name-status", "--no-color"]
-    rc, st = _git(["diff", "--cached", "--name-only"], cwd)
-    if rc == 0 and st.strip():
-        return ["diff", "--cached", "--name-status", "--no-color"]
-    return ["diff", "HEAD", "--name-status", "--no-color"]
+        return [git(cwd, "merge-base", base, "HEAD"), "HEAD"]
+    try:
+        head = git(cwd, "rev-parse", "--verify", "--quiet", "HEAD^{tree}")
+    except GitError:
+        return None
+    return [head, git(cwd, "write-tree") if staged else worktree_tree(cwd)]
 
 
 def parse_diff(cwd: Path, staged: bool, base: str | None) -> dict[str, FileDiffStats]:
-    rc_st, st_out = _git(_resolve_status_args(cwd, staged, base), cwd)
-    if rc_st != 0:
+    trees = _diff_range(cwd, staged, base)
+    if trees is None:
         return {}
     stats: dict[str, FileDiffStats] = {}
-    for line in st_out.splitlines():
+    for line in git(cwd, "diff", "--name-status", "-M", *trees).splitlines():
         parts = line.split("\t")
-        if len(parts) < 2:
-            continue
-        status = parts[0][:1]
-        path = parts[-1].replace("\\", "/")
-        stats[path] = FileDiffStats(path=path, status=status, removed_assert_samples=[])
-
-    rc_df, df_out = _git(_resolve_diff_args(cwd, staged, base), cwd)
-    if rc_df != 0:
-        return stats
+        stats[parts[-1]] = FileDiffStats(path=parts[-1], status=parts[0][:1], removed_assert_samples=[])
+    df_out = git(cwd, "diff", "--no-ext-diff", "--no-color", "-M", "--unified=0", *trees)
 
     cur_file: str | None = None
     for line in df_out.splitlines():
@@ -179,7 +175,11 @@ def main(argv: list[str] | None = None) -> int:
     profile = args.profile or full_cfg.get("profile", "standard")
     diff_cfg = full_cfg.get("diff_discipline", {})
 
-    stats = parse_diff(cwd, staged=args.staged, base=args.base)
+    try:
+        stats = parse_diff(cwd, staged=args.staged, base=args.base)
+    except GitError as exc:
+        print(f"ERROR [diff-discipline]: cannot read the diff, so no verdict is possible.\n{exc}")
+        return 2
     if not stats:
         print(f"OK [diff-discipline:{profile}]: no tracked diff to audit.")
         return 0
@@ -204,7 +204,7 @@ def main(argv: list[str] | None = None) -> int:
 
     # 2. DIFF-ASSERT-01: Catch deleted test files, deleted test defs, or weakened assertions
     ack_test_change = os.environ.get("HARNESS_ACK_TEST_CHANGE") == "1"
-    if not ack_test_change:
+    if not ack_test_change and not args.base:
         for tf in test_files:
             if tf.status == "D":
                 errors.append((
@@ -233,11 +233,15 @@ def main(argv: list[str] | None = None) -> int:
         else diff_cfg.get("min_prod_lines_for_test", 20)
     )
     skip_no_test = args.allow_no_tests or os.environ.get("HARNESS_ALLOW_NO_TESTS") == "1"
-    if profile != "lean" and not skip_no_test and prod_changed_lines >= min_prod_lines and len(test_files) == 0:
+    if args.base and (reason := _no_tests_reason()):
+        print(f"INFO [diff-discipline]: no new tests, reason given to the owner: {reason}")
+        skip_no_test = True
+    if profile != "lean" and not skip_no_test and prod_changed_lines >= min_prod_lines and not any(map(_adds_a_check, test_files)):
         entry = (
             "DIFF-TEST-01",
-            f"Changed {prod_changed_lines} line(s) across {len(prod_files)} production file(s) with 0 test file changes.",
-            "Add or update a regression/behavior test proving the change works (or pass `--allow-no-tests` / `HARNESS_ALLOW_NO_TESTS=1` for pure non-behavioral refactors).",
+            f"Changed {prod_changed_lines} line(s) across {len(prod_files)} production file(s) without adding a test or assertion.",
+            "Add a regression/behavior test proving the change works. For a pure refactor covered by existing tests, "
+            "commit with `HARNESS_ALLOW_NO_TESTS=1` and write `**No New Tests Because**: <reason>` in the PR.",
         )
         errors.append(entry)
 

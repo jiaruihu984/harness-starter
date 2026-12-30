@@ -12,4 +12,4 @@ Triggered ONLY when a large task naturally splits into **3+ independent vertical
    - Give every worker: (a) exact owned files/paths, (b) isolated worktree/branch, (c) binary verification command/proof required, (d) compact output format.
 4. **Collect Proof Before Integrating**:
    - Do NOT accept "done" without each worker's real execution output/test/screenshot artifact.
-   - Once all slices pass, integrate cleanly, run an **independent** `/aicr` + `scripts/local-gate.*` across the combined result, and present one unified Zero-Code-Reading Owner Brief to the user.
+   - Once all slices pass, integrate cleanly, run `scripts/local-gate.*` + an independent `/verify-change` across the combined result, and present one unified Zero-Code-Reading Owner Brief to the user.

@@ -8,27 +8,28 @@
 - **Starting from a rough idea ("我想做一个...", "从 0 启动")**: Automatically enter **`/kickoff`** — guide the user in plain language through Step 1 (MVP cut, scale tier, observable done criteria) → Step 2 (open-source check, modern stack, optional prototypes) → Step 3 (vertical slices) BEFORE writing production code.
 
 ## Light-Touch Cadence (`@poteto` Real Daily Workflow — Do Not Over-Constrain)
-- **Fast Path (small/obvious edits & prototypes)**: Just implement cleanly and run real verification proof. Do **NOT** force `/reframe-spec`, multi-agent ceremonies, 6-layer folder splits on small tools, or full `/aicr` scorecards on tiny changes.
-- **Full Path (cross-module features, persistence/auth/concurrency, team PRs)**: Use `/playbook` → `/reframe-spec` (or runnable prototype) → `/no-comments` → `/aicr` + `scripts/local-gate.{ps1,sh}` → CI + Owner.
+- **Fast Path (small/obvious edits & prototypes)**: Just implement cleanly and run real verification proof. Do **NOT** force `/reframe-spec`, multi-agent ceremonies, 6-layer folder splits on small tools, on tiny changes.
+- **Full Path (cross-module features, persistence/auth/concurrency, team PRs)**: Use `/playbook` → `/reframe-spec` (or runnable prototype) → `/no-comments` → `scripts/local-gate.{ps1,sh}` → `/verify-change` → PR + `/pr-followup` → Owner.
 - **Start small, grow via `/correct`**: Highest-ROI Day-1 move is `/create-verification-skill` (let AI verify live). Switch `harness/config.json: profile` between `lean` (prototypes), `standard` (default: hard boundaries block, size/TODO warn), and `strict` (high-volume prod repos).
 
 ## Inverted Trust Pyramid & Decision Discipline (`.harness/engineering-workflow.md`)
 1. **Path & Architecture Boundaries** (`contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; rules activate only for paths you actually create).
-2. **Live Hooks & Mechanical Sensors** (`.claude/settings.json` runs `danger_guard.mjs` before tool calls, `post_edit_hook.py` immediately after each file edit, and `stop_gate_hook.py` before stopping; `pre-commit` enforces `ratchet.py` + `DIFF-TEST-01`/`DIFF-ASSERT-01`; `local-gate --fast` validates changed files in seconds).
-3. **Review Proof, Not Code** — Never claim done from a green build; attach real command output, tests, or live verification artifacts.
+2. **Live Hooks & Mechanical Sensors** (`.claude/settings.json` runs `danger_guard.mjs` before tool calls, `post_edit_hook.py` after each file edit, and `stop_gate_hook.py` before stopping; `pre-commit` enforces `ratchet.py` + `DIFF-TEST-01`/`DIFF-ASSERT-01`; no `useEffect`, raw timers or unlinked comments in product code: `TS-EFFECT-01`, `TS-TIMER-01`, `HYG-CMT-02`).
+3. **Review Proof, Not Code** — `local-gate` runs the real app (`LIVE-VERIFY-01`); a PR needs a PASS from an agent that did not write the code (`LIVE-VERDICT-01`). Never write your own verdict.
 4. **Engineering Hygiene** — Identify canonical problem variants first; reuse mature open-source before rolling custom infra; match real scale (no 100k-QPS over-engineering, no brittle toy hacks); verify current stable stack (`STACK-OBS-01/02`); isolate parallel writing subagents and keep Author ≠ Reviewer.
 
 ## Progressive Disclosure Map
 - **Workflow & Subagent Rules**: `.harness/engineering-workflow.md` | **24 Steer-by-Name Principles**: `.harness/principles.md`
 - **Cross-Session Memory**: `.harness/memory/project-context.md` | **Ratchet Debt Baseline**: `.harness/ratchet-baseline.json`
 - **Task Playbooks (8)**: `.harness/playbooks/` (incl. `multi-slice.md`, `worktree-cleanup.md`) | **Invariants & Boundaries**: `.harness/invariants.md`, `.harness/boundaries.md`
-- **Self-Evolving Pitfalls**: `.harness/pitfalls/01..08`, `.harness/evolution-log.md` | **Strict Configs & Skeletons**: `configs/`, `templates/`
+- **Self-Evolving Pitfalls**: `.harness/pitfalls/01..09`, `.harness/evolution-log.md` | **Strict Configs & Skeletons**: `configs/`, `templates/`
 
 ## Verification & Skills
 - **Fast inner loop**: `.\scripts\local-gate.ps1 -Fast` | `./scripts/local-gate.sh --fast` (**Full pre-push**: drop `-Fast`/`--fast`)
 - **Worktrees**: `.\scripts\worktree.ps1 -Action new|audit|cleanup` | `./scripts/worktree.sh new|audit|cleanup`
-- **Daily 4 skills**: `kickoff` (guided 0→1 idea-to-MVP launch), `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
-- **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `sharpen`, `reframe-spec`, `tdd`, `no-comments`, `weed`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
+- **Daily 4 skills**: `kickoff` (guided 0→1 idea-to-MVP launch), `playbook` (route multi-step work), `verify-change` (independent live acceptance), `correct` (graduate any mistake that happens twice).
+- **Long work**: `pause-resume` ("先停一下" / "接着上次做"), `pr-followup` (failing checks and comments), `maintain-verification-skill` (keep the feature map true).
+- **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `sharpen`, `reframe-spec`, `tdd`, `no-comments`, `weed`, `horizontal-sweep`, `aicr` (bug hunt for risky code), `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
 - **Hard Ground Rules (Zero-Code-Reading Owner Contract)**:
   - **No Test Cheating (`TEST-CHEAT-01/02`)**: Never weaken/skip/delete failing tests or mock core logic to pass; highlight any modified test at the top of your summary. CI (`TEST-CHEAT-03`) fails until the PR's **Test Integrity Audit** names every changed test file and removed test with the real reason; `local-gate` prints the lines to paste.
   - **Irreversible / Paid / External Gate**: ALWAYS `--dry-run` and ask confirmation before destructive DB/data/git ops (`force-push`, `reset --hard`), external messages/deploys, or bulk paid API/GPU runs.

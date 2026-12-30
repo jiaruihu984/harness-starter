@@ -43,6 +43,7 @@ ITEMS=(
   ".github/CODEOWNERS"
   ".github/PULL_REQUEST_TEMPLATE.md"
   ".github/workflows/ci-gate.yml"
+  ".github/workflows/live-verify.yml"
   ".github/workflows/pr-evidence.yml"
 )
 
@@ -74,7 +75,7 @@ copy_tree() {
       dst_rel="$dst_prefix/$sub_rel"
     fi
     copy_file "$file" "$dst_rel"
-  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' ! -name '.last-gate-ok' -print0 | sort -z)
+  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' ! -path '*/.harness/evidence/*' -print0 | sort -z)
 }
 
 echo "Bootstrapping harness into $DST_ROOT (scaffold=$SCAFFOLD) ..."
@@ -104,9 +105,9 @@ if [ -d "$DST_ROOT/.git" ]; then
   echo "  [hook] Activated git core.hooksPath = .githooks"
 fi
 
-if ! grep -q "danger_guard.mjs" "$DST_ROOT/.claude/settings.json"; then
-  echo "  [ACTION] .claude/settings.json already existed, so the dangerous-command guard is NOT active."
-  echo "           Merge \`permissions.deny\` and \`hooks.PreToolUse\` from $SRC_ROOT/.claude/settings.json into it."
+if ! grep -q "danger_guard.mjs" "$DST_ROOT/.claude/settings.json" || ! grep -q "stop_gate_hook.py" "$DST_ROOT/.claude/settings.json"; then
+  echo "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active."
+  echo "           Merge \`permissions.deny\` and every \`hooks\` entry from $SRC_ROOT/.claude/settings.json into it."
 fi
 
 echo ""
@@ -116,5 +117,6 @@ echo "  1. Edit harness/config.json (set your source roots & layer rules)."
 echo "  2. Edit .github/CODEOWNERS (assign module owners)."
 echo "  3. TS scaffold only: (cd web && npm install)."
 echo "  4. Existing codebase only: python3 harness/checks/ratchet.py --record --allow-increase (accept current debt once)."
-echo "  5. Run ./scripts/local-gate.sh to verify everything is green."
-echo "  6. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."
+echo "  5. Run /create-verification-skill so the gate can launch the app (product code cannot be pushed without it)."
+echo "  6. Run ./scripts/local-gate.sh to verify everything is green."
+echo "  7. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

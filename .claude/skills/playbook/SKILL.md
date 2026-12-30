@@ -16,6 +16,10 @@ Use this skill as the default entry point for **non-trivial, multi-step engineer
    - **Read-only question / root-cause trace / design comparison** → `investigation.md`
    - **Preparing branch for PR / CI / owner review** → `opening-a-pr.md`
    - **Large 3+ independent-slice task (Coordinator ≠ Coder)** → `multi-slice.md`
+   - **"Is it really done?" before a PR or merge** → invoke `verify-change` skill.
+   - **Open PR with failing checks, comments or conflicts** → invoke `pr-followup` skill.
+   - **Stopping for now, or "接着上次做"** → invoke `pause-resume` skill.
+   - **Feature map or verification skill out of date** → invoke `maintain-verification-skill` skill.
    - **Unattended / overnight / multi-iteration loop** → `autonomous-run.md`
    - **Starting a brand-new project from a rough idea ("我想做一个...")** → invoke `kickoff` skill first (guided Step 1→3 before coding).
    - **Day-1 stack guardrail setup (after scope is decided)** → invoke `new-project` skill.

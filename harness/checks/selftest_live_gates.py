@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Negative tests for live verification, the independent verdict, decision logs and banned patterns (zero deps)."""
+from __future__ import annotations
+
+import json
+import os
+import sys
+import tempfile
+from pathlib import Path
+
+from selftest_repo import ROOT, check, commit, make_repo, run, write
+
+VERDICT = """## Live Verdict
+
+- **Verdict**: {verdict}
+- **Diff**: `{digest}`
+- **Ran**: opened the page and saved a note
+- **Before**: the note was lost on reload
+- **After**: the note survives a reload
+- **Evidence**: screenshot after-reload.png
+- **Notes**: {notes}
+"""
+
+
+def test_live_verify(repo: Path) -> None:
+    config = repo / "harness/config.json"
+
+    def verify(**live: object) -> tuple[int, str]:
+        data = json.loads(config.read_text(encoding="utf-8"))
+        data["live_verify"] = live
+        config.write_text(json.dumps(data), encoding="utf-8")
+        res = run(repo, sys.executable, "harness/checks/check_live_verify.py")
+        return res.returncode, res.stdout
+
+    check("an empty project has nothing to run", verify()[0], 0)
+    write(repo, "server/app.py", "VALUE = 1\n")
+    check("product code nobody runs fails", verify()[0], 1)
+    check("a short excuse is no reason", verify(not_applicable_reason="n/a")[0], 1)
+    code, out = verify(not_applicable_reason="Library with no runnable surface.")
+    check("a recorded reason passes with a warning", (code, "NOT run" in out), (0, True))
+
+    write(repo, "drive.py", "import os, pathlib\npathlib.Path(os.environ['HARNESS_EVIDENCE_DIR'], 'reply.txt').write_text('saved')\n")
+    check("a real run with proof passes", verify(command=f'"{sys.executable}" drive.py')[0], 0)
+    check("a green command without proof fails", verify(command=f'"{sys.executable}" -c "print(1)"')[0], 1)
+    check("a failing run fails", verify(command=f'"{sys.executable}" -c "raise SystemExit(3)"')[0], 1)
+    check("a hung run fails", verify(command=f'"{sys.executable}" -c "import time; time.sleep(20)"', timeout_seconds=1)[0], 1)
+    check("proof is never committed", "evidence" in run(repo, "git", "status", "--porcelain", "-uall", ok=True).stdout, False)
+
+    reason = {"not_applicable_reason": "Library with no runnable surface."}
+    features = ".agents/skills/verify-app/features"
+    write(repo, f"{features}/README.md", "- [Notes](notes.md)\n")
+    write(repo, f"{features}/notes.md", "# Notes\n\n- Source: `server/app.py`\n")
+    check("a true feature map passes", verify(**reason)[0], 0)
+    write(repo, f"{features}/extra.md", "- Source: server/app.py\n")
+    check("an unlisted feature fails", "extra.md: not linked" in verify(**reason)[1], True)
+    (repo / features / "extra.md").unlink()
+    write(repo, f"{features}/notes.md", "- Source: server/gone.py\n")
+    check("a feature whose source is gone fails", "no longer exists" in verify(**reason)[1], True)
+
+
+def test_verdict(repo: Path) -> None:
+    base = run(repo, "git", "rev-parse", "HEAD", ok=True).stdout.strip()
+
+    def verdict(body: str = "", mode: str = "--check", against: str = base) -> tuple[int, str]:
+        res = run(
+            repo, sys.executable, "harness/checks/check_live_verdict.py", "--base", against, mode,
+            env={**os.environ, "PR_BODY": body, "PYTHONIOENCODING": "utf-8"},
+        )
+        return res.returncode, res.stdout
+
+    write(repo, "README.md", "words\n")
+    commit(repo)
+    check("a docs-only change needs no verdict", verdict()[0], 0)
+    write(repo, "server/app.py", "VALUE = 1\n")
+    commit(repo)
+    template = verdict(mode="--template")[1]
+    digest = template.split("**Diff**: `")[1].split("`")[0]
+    good = VERDICT.format(verdict="PASS", digest=digest, notes="None")
+    check("no verdict fails", verdict()[0], 1)
+    check("the unfilled template fails", verdict(template)[0], 1)
+    check("a full verdict passes", verdict(good)[0], 0)
+    check("GitHub line endings are fine", verdict(good.replace("\n", "\r\n"))[0], 0)
+    check("FAIL fails", verdict(VERDICT.format(verdict="FAIL", digest=digest, notes="None"))[0], 1)
+    check("PASS+NOTES needs notes", verdict(VERDICT.format(verdict="PASS+NOTES", digest=digest, notes=""))[0], 1)
+    check("a hidden verdict fails", verdict(f"<!--\n{good}\n-->")[0], 1)
+
+    write(repo, "README.md", "more words\n")
+    commit(repo)
+    check("a docs edit keeps the verdict", verdict(good)[0], 0)
+    branch = run(repo, "git", "branch", "--show-current", ok=True).stdout.strip()
+    run(repo, "git", "checkout", "-q", "-b", "upstream", base, ok=True)
+    write(repo, "server/other.py", "OTHER = 1\n")
+    upstream = commit(repo)
+    run(repo, "git", "checkout", "-q", branch, ok=True)
+    run(repo, "git", "merge", "-q", "--no-edit", "upstream", ok=True)
+    check("merging the base branch keeps the verdict", verdict(good, against=upstream)[0], 0)
+    write(repo, "server/app.py", "VALUE = 2\n")
+    commit(repo)
+    check("any later code change voids the verdict", verdict(good, against=upstream)[0], 1)
+    check("an unknown base is an error, not a pass", verdict(good, against="no-such-ref")[0], 2)
+
+
+def test_decision_log(repo: Path) -> None:
+    header = "timestamp\tphase\tdecision\treason\tevidence\toutcome\n"
+    log = ".harness/tasks/import/decisions.tsv"
+    sha = run(repo, "git", "rev-parse", "HEAD", ok=True).stdout.strip()
+
+    def row(day: int, evidence: str) -> str:
+        return f"2026-01-{day:02}T00:00:00Z\tbuild\tkept it\tfaster\t{evidence}\tkept\n"
+
+    def audit(text: str) -> int:
+        write(repo, log, text)
+        return run(repo, sys.executable, "harness/checks/check_decision_log.py").returncode
+
+    first = header + row(2, f"commit:{sha}")
+    check("real evidence passes", audit(first + row(3, "file:harness/config.json")), 0)
+    check("an invented commit fails", audit(first + row(3, "commit:deadbeefdeadbeef")), 1)
+    check("a missing file fails", audit(first + row(3, "file:nope.png")), 1)
+    check("prose is not evidence", audit(first + row(3, "tests passed")), 1)
+    check("time going backwards fails", audit(first + row(1, f"commit:{sha}")), 1)
+    audit(first)
+    commit(repo)
+    check("appending is fine", audit(first + row(4, "none: only a naming choice")), 0)
+    check("rewriting a committed row fails", audit(first.replace("faster", "safer")), 1)
+
+
+def test_banned_patterns(repo: Path) -> None:
+    def scan(rel: str, text: str) -> str:
+        write(repo, rel, text)
+        return run(repo, sys.executable, "harness/checks/ratchet.py", "--check", "--files", rel).stdout
+
+    for code in ("useEffect(() => {}, []);", "React.useEffect(() => {});", "useLayoutEffect(() => {});"):
+        check(code, "TS-EFFECT-01" in scan("src/entrypoints/a.client.ts", code + "\n"), True)
+    for code in ("setTimeout(go, 0);", "window.setTimeout(go);", "requestAnimationFrame(go);", "requestIdleCallback(go);"):
+        check(code, "TS-TIMER-01" in scan("src/entrypoints/a.client.ts", code + "\n"), True)
+    fine = "scope.setTimeout(go, 5);\nclearTimeout(id);\nconst s = useEffectEvent(go);\n"
+    check("scoped timers and look-alikes pass", scan("src/entrypoints/a.client.ts", fine).startswith("OK"), True)
+    check("primitives may wrap them", scan("src/primitives/on-resize.ts", "useEffect(() => {}, []);\n").startswith("OK"), True)
+
+    for text in ("# add one\nX = 1\n", "X = 1  # see #42\n", "# TODO: later\nX = 1\n"):
+        check(text, "HYG-CMT-0" in scan("src/domain/a.py", text), True)
+    for text in (
+        "# https://example.com/bug/42: the vendor counts from one\nX = 1\n",
+        "# Copyright 2026 Example\n# All rights reserved.\nX = 1\n",
+        '#!/usr/bin/env python3\n"""Docstring."""\nX = 1\n',
+    ):
+        check(text, scan("src/domain/a.py", text).startswith("OK"), True)
+    check("ts comment", "HYG-CMT-02" in scan("src/domain/a.ts", "// loop over items\nexport const a = 1;\n"), True)
+    check("jsdoc passes", scan("src/domain/a.ts", "/** Public contract. */\nexport const a = 1;\n").startswith("OK"), True)
+
+
+def test_wiring() -> None:
+    settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
+    for event, script in (("SessionStart", "stop_gate_hook.py"), ("Stop", "stop_gate_hook.py"), ("PostToolUse", "post_edit_hook.py")):
+        check(f"{event} hook", script in json.dumps(settings[event]), True)
+    evidence = (ROOT / ".github/workflows/pr-evidence.yml").read_text(encoding="utf-8")
+    for script in ("check_live_verdict", "check_test_changes", "check_diff_discipline"):
+        check(f"{script} in CI", script in evidence, True)
+
+
+def main() -> int:
+    for test in (test_live_verify, test_verdict, test_decision_log, test_banned_patterns):
+        with tempfile.TemporaryDirectory() as tmp:
+            test(make_repo(Path(tmp).resolve()))
+    test_wiring()
+    print("OK [selftest-live-gates]")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

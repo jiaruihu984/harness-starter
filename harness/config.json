@@ -31,7 +31,7 @@
     }
   },
   "hygiene": {
-    "roots": ["src", "web/src", "frontend/src", "obsidian-plugin/src", "packages"],
+    "roots": ["src", "web/src", "frontend/src", "obsidian-plugin/src", "packages", "app", "pages", "components", "lib", "server"],
     "ignore_globs": [
       "**/__pycache__/**",
       "**/.venv/**",
@@ -48,6 +48,11 @@
     "commented_code_streak": 3,
     "allowed_paths": {}
   },
+  "live_verify": {
+    "command": "",
+    "timeout_seconds": 600,
+    "not_applicable_reason": ""
+  },
   "diff_discipline": {
     "min_prod_lines_for_test": 20,
     "strict_min_prod_lines_for_test": 5,
@@ -57,7 +62,7 @@
     "strict_max_lines": 800
   },
   "python": {
-    "roots": ["src", "scripts"],
+    "roots": ["src", "scripts", "app", "server", "lib"],
     "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/migrations/**", "**/tests/**"],
     "allowed_paths": {
       "PY-DB-01": ["primitives/pinned_db.py", "store/pinned.py", "store/db.py", "store/locks.py"],
@@ -82,7 +87,7 @@
     ]
   },
   "typescript": {
-    "roots": ["frontend/src", "web/src", "obsidian-plugin/src", "packages"],
+    "roots": ["frontend/src", "web/src", "obsidian-plugin/src", "packages", "src", "app", "pages", "components", "lib", "server"],
     "ignore_globs": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"],
     "allowed_paths": {
       "TS-XSS-01": ["primitives/safe-markdown.ts", "safe-markdown.ts", "sanitize.ts"],
@@ -90,6 +95,8 @@
       "TS-STORE-01": ["primitives/serialized-store.ts", "store.ts", "persistence.ts", "main.ts"],
       "TS-UI-01": ["primitives/async-scope.ts", "notice.ts", "ew-notice.ts", "scope.ts"],
       "TS-ASYNC-01": ["primitives/async-scope.ts", "scope.ts", "timers.ts"],
+      "TS-EFFECT-01": ["primitives/"],
+      "TS-TIMER-01": ["primitives/"],
       "TS-TYPE-01": [],
       "TS-LOG-01": ["primitives/logger.ts", "logger.ts"],
       "TS-REGEX-01": []

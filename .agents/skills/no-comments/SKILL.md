@@ -11,12 +11,13 @@ Comments frequently serve as alibis for hacks, and future agents copy commented 
 Audit the requested files or current branch diff against `main` (including unstaged working tree changes).
 
 ## Strict Keep List (Everything Else Dies)
-Only these comments survive:
-1. Legal / license headers.
-2. Public API docstrings/JSDoc defining an external contract.
-3. Proven non-obvious behavior forced by an **external** dependency, OS, vendor, or wire protocol we cannot reshape (verify against docs/source; surprises in *our own* code are refactor targets, not valid comments).
-4. Issue or RFC links explaining a genuine external constraint code cannot express.
-5. Scoped style-only formatter pragmas (e.g. `prettier-ignore`).
+`HYG-CMT-01/02` enforce this list in product code:
+1. A comment with a **URL** to the outside cause it depends on (vendor bug, OS quirk, protocol). An issue number alone is not enough.
+2. License headers.
+3. Docstrings/JSDoc that define a public contract.
+4. Tool directives (`harness-allow`, scoped `noqa: <RULE>`, `prettier-ignore`), which carry their own rules.
+
+Surprises in *our own* code are refactor targets, not valid comments. Never invent a link to keep a comment: open it and check that it explains the line.
 
 ## Action Protocol
 1. **Hunt & Kill**:

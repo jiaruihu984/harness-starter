@@ -41,6 +41,14 @@ export default tseslint.config(
           selector: "NewExpression[callee.name='Function']",
           message: "new Function() is banned (TS-XSS-01).",
         },
+        {
+          selector: "CallExpression[callee.name=/^use(Layout|Insertion)?Effect$/], CallExpression[callee.property.name=/^use(Layout|Insertion)?Effect$/]",
+          message: "useEffect is banned in product code (TS-EFFECT-01). Compute during render, use the event handler, or a named hook in primitives/.",
+        },
+        {
+          selector: "CallExpression[callee.name=/^(setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)$/]",
+          message: "Raw timers are banned (TS-TIMER-01). Fix the ordering, or use scope.setTimeout from primitives/async-scope.",
+        },
       ],
       "no-restricted-imports": [
         "error",

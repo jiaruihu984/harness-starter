@@ -24,7 +24,7 @@ if [ "${HARNESS_ALLOW_FORCE_PUSH:-0}" != "1" ]; then
 fi
 
 if [ -f "scripts/local-gate.sh" ]; then
-  bash scripts/local-gate.sh
+  bash scripts/local-gate.sh --push
 else
   echo "WARN [pre-push]: scripts/local-gate.sh not found; skipping."
 fi

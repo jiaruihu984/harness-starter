@@ -1,10 +1,8 @@
-# MR Evidence & Local AICR Report
+# MR Evidence Report
 
 - **Branch / Commit**: `<branch>` (`<short-sha>`)
 - **Spec**: `.harness/tasks/<slug>.md` (or `N/A — small bug fix`)
-- **Local AICR Verdict**: `APPROVE | REQUEST_CHANGES | BLOCK`
-- **Local AICR Score**: `<score>/100` (Correctness `__/35` · Security `__/25` · Architecture `__/25` · Verification `__/15`)
-- **Confirmed Findings Remaining**: `L0: 0` · `L1: 0` · `L2: <n>`
+- **Live Verdict**: `PASS | PASS+NOTES | FAIL` (paste the `/verify-change` section)
 
 ## Mechanical Gate Proof
 

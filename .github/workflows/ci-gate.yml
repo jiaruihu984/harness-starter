@@ -27,9 +27,6 @@ jobs:
         run: python harness/checks/selftest.py
       - name: Run all sensors against the ratchet baseline
         run: python harness/checks/ratchet.py --check
-      - name: Check diff discipline & machine Test-Diff Audit (PRs)
-        if: github.event_name == 'pull_request'
-        run: python harness/checks/check_diff_discipline.py --base "origin/${{ github.base_ref }}"
 
   python-project:
     name: Python Lint & Tests (auto-detected)

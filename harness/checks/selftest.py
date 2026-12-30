@@ -26,6 +26,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from selftest_repo import copy_harness
+
 ROOT = Path(__file__).resolve().parents[2]
 PY_CHECK = ROOT / "harness" / "checks" / "check_python_invariants.py"
 TS_CHECK = ROOT / "harness" / "checks" / "check_ts_invariants.mjs"
@@ -35,7 +37,6 @@ STACK_CHECK = ROOT / "harness" / "checks" / "check_stack_freshness.py"
 TEST_INT_CHECK = ROOT / "harness" / "checks" / "check_test_integrity.py"
 RATCHET_CHECK = ROOT / "harness" / "checks" / "ratchet.py"
 DIFF_CHECK = ROOT / "harness" / "checks" / "check_diff_discipline.py"
-POST_EDIT_HOOK = ROOT / "harness" / "checks" / "post_edit_hook.py"
 INT_CHECK = ROOT / "harness" / "checks" / "check_harness_integrity.py"
 
 
@@ -257,7 +258,7 @@ def test_hygiene_rules() -> None:
         ):
             assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
 
-        # In default `standard` profile, an unlinked WIP TODO warns without blocking
+        # An unlinked TODO blocks in `standard` and is tolerated only in `lean` prototypes
         wip_py = base / "wip.py"
         wip_py.write_text("# TODO: wire pagination next\nval = 1\n", encoding="utf-8")
         res_wip = _run([
@@ -266,12 +267,13 @@ def test_hygiene_rules() -> None:
             "--today", "2026-12-27",
             "--roots", str(wip_py),
         ])
-        assert res_wip.returncode == 0, f"Standard profile should warn (not block) on WIP TODO:\n{res_wip.stdout}"
-        assert "WARN [comments-hygiene:standard]" in res_wip.stdout, f"Expected advisory WARN:\n{res_wip.stdout}"
+        assert res_wip.returncode == 1 and "[HYG-CMT-01]" in res_wip.stdout, f"Standard must block an unlinked TODO:\n{res_wip.stdout}"
+        res_lean = _run([sys.executable, str(HYG_CHECK), "--profile", "lean", "--roots", str(wip_py)])
+        assert res_lean.returncode == 0, f"Lean must tolerate a WIP TODO:\n{res_lean.stdout}"
 
         good_py = base / "good.py"
         good_py.write_text(
-            "# Tracked external protocol quirk (#42)\n"
+            "# Tracked external protocol quirk (https://example.com/protocol#section-4)\n"
             "msg = 'TODO: # noqa and # type: ignore inside a string literal must not trigger'\n"
             "val = 1  # harness-allow: PY-FILE-01 until:2099-12-31 -- verified safe fixture\n",
             encoding="utf-8",
@@ -375,17 +377,11 @@ def test_ratchet_baseline() -> None:
         assert r_imp.returncode == 0 and "GREAT [ratchet]" in r_imp.stdout, f"Expected improvement notice:\n{r_imp.stdout}"
 
 
-def _copy_harness(dst: Path) -> None:
-    ignore = shutil.ignore_patterns("__pycache__")
-    for rel in ("harness", "scripts", ".githooks"):
-        shutil.copytree(ROOT / rel, dst / rel, ignore=ignore)
-
-
 def test_ratchet_fails_closed_on_checker_crash() -> None:
     for crash in ("raise SystemExit('boom')\n", "raise RuntimeError('boom')\n", "raise SystemExit(3)\n"):
         with tempfile.TemporaryDirectory() as tmp:
             repo = Path(tmp)
-            _copy_harness(repo)
+            copy_harness(repo)
             (repo / "harness" / "checks" / "check_python_invariants.py").write_text(crash, encoding="utf-8")
             for mode in ("--check", "--record"):
                 res = subprocess.run(
@@ -411,7 +407,7 @@ def test_gate_and_pre_push() -> None:
         return
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
-        _copy_harness(repo)
+        copy_harness(repo)
         subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
         # Stubbed: this fixture proves gate wiring and must not recurse into the self-tests.
         for name in ("selftest.py", "check_harness_integrity.py"):
@@ -436,12 +432,24 @@ def test_gate_and_pre_push() -> None:
             cwd=repo, check=True, capture_output=True,
         )
         res = push()
+        assert res.returncode != 0 and "LIVE-VERIFY-01" in res.stdout, f"Product code nobody runs must block:\n{res.stdout}"
+        config = repo / "harness" / "config.json"
+        text = config.read_text(encoding="utf-8")
+        reason = '"not_applicable_reason": "Fixture with nothing to launch."'
+        config.write_text(text.replace('"not_applicable_reason": ""', reason), encoding="utf-8")
+        res = push()
         assert res.returncode == 0, f"Recorded legacy debt must not block the push:\n{res.stdout}\n{res.stderr}"
 
 
 def test_test_change_audit() -> None:
     res = _run([sys.executable, str(ROOT / "harness" / "checks" / "selftest_test_changes.py")])
     assert res.returncode == 0, f"Test-change audit self-test failed:\n{res.stdout}\n{res.stderr}"
+
+
+def test_live_gates() -> None:
+    for name in ("selftest_live_hooks.py", "selftest_live_gates.py"):
+        res = _run([sys.executable, str(ROOT / "harness" / "checks" / name)])
+        assert res.returncode == 0, f"{name} failed:\n{res.stdout}\n{res.stderr}"
 
 
 def test_danger_guard() -> None:
@@ -484,21 +492,8 @@ def test_pre_push_refuses_history_rewrites() -> None:
         assert res.returncode == 0, f"Owner override must work:\n{res.stderr}"
 
 
-def test_post_edit_and_diff_discipline() -> None:
-    # 1. post_edit_hook catches bad single-file edit immediately (rc=2), silent on clean file (rc=0)
-    with tempfile.TemporaryDirectory() as tmp:
-        base = Path(tmp)
-        bad_f = base / "bad_edit.py"
-        bad_f.write_text("import os\nos.system('whoami')\n", encoding="utf-8")
-        r_bad = _run([sys.executable, str(POST_EDIT_HOOK), "--file", str(bad_f)])
-        assert r_bad.returncode == 2 and "PY-SEC-01" in r_bad.stderr, f"Expected post_edit_hook rc=2:\n{r_bad.stderr}"
-
-        good_f = base / "good_edit.py"
-        good_f.write_text("import re\nSAFE = re.compile(r'^[a-z0-9_+-]+$')\n", encoding="utf-8")
-        r_ok = _run([sys.executable, str(POST_EDIT_HOOK), "--file", str(good_f)])
-        assert r_ok.returncode == 0, f"Expected post_edit_hook rc=0:\n{r_ok.stderr}"
-
-    # 2. check_diff_discipline catches prod-without-tests (DIFF-TEST-01) & deleted assertions (DIFF-ASSERT-01)
+def test_diff_discipline() -> None:
+    # check_diff_discipline catches prod-without-tests (DIFF-TEST-01) & deleted assertions (DIFF-ASSERT-01)
     with tempfile.TemporaryDirectory() as tmp:
         repo = Path(tmp)
         subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
@@ -578,9 +573,10 @@ def main() -> int:
     test_ratchet_ignores_advisory_warnings()
     test_gate_and_pre_push()
     test_test_change_audit()
+    test_live_gates()
     test_danger_guard()
     test_pre_push_refuses_history_rewrites()
-    test_post_edit_and_diff_discipline()
+    test_diff_discipline()
     test_clean_skeletons()
     test_integrity()
     print("OK [harness-selftest]: all Python, TS, ReDoS, live-hooks, diff-discipline, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, test-change, danger-guard, skeleton, and integrity self-tests passed.")

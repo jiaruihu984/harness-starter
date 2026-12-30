@@ -33,7 +33,18 @@
           {
             "type": "command",
             "command": "sh -c 'PY=python3; command -v python3 >/dev/null 2>&1 || PY=python; exec \"$PY\" \"${CLAUDE_PROJECT_DIR}/harness/checks/post_edit_hook.py\"'",
-            "timeout": 15
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "sh -c 'PY=python3; command -v python3 >/dev/null 2>&1 || PY=python; exec \"$PY\" \"${CLAUDE_PROJECT_DIR}/harness/checks/stop_gate_hook.py\"'",
+            "timeout": 30
           }
         ]
       }
@@ -44,7 +55,7 @@
           {
             "type": "command",
             "command": "sh -c 'PY=python3; command -v python3 >/dev/null 2>&1 || PY=python; exec \"$PY\" \"${CLAUDE_PROJECT_DIR}/harness/checks/stop_gate_hook.py\"'",
-            "timeout": 10
+            "timeout": 30
           }
         ]
       }
