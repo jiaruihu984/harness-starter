@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import sys
 from pathlib import Path
@@ -27,42 +28,66 @@ def _scripts(entries: list[dict]) -> set[str]:
     return set(re.findall(r"[\w-]+\.(?:py|mjs)", json.dumps(entries)))
 
 
+def _read(path: Path) -> dict:
+    """Settings as an object; a file that is absent or empty has none. Raises ValueError with a usable reason."""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except FileNotFoundError:
+        return {}
+    try:
+        data = json.loads(text) if text.strip() else {}
+    except ValueError as exc:
+        raise ValueError(f"{path} is not plain JSON (comments are not allowed): {exc}") from exc
+    if not isinstance(data, dict) or not isinstance(data.get("hooks") or {}, dict):
+        raise ValueError(f"{path} must be a JSON object whose `hooks` is an object")
+    return data
+
+
 def _missing(ours: dict, theirs: dict) -> dict[str, list[dict]]:
-    active = {} if theirs.get("disableAllHooks") else theirs.get("hooks", {})
+    active = theirs.get("hooks") or {}
     found = {
-        event: [entry for entry in entries if not _scripts([entry]) <= _scripts(active.get(event, []))]
+        event: [entry for entry in entries if not _scripts([entry]) <= _scripts(active.get(event) or [])]
         for event, entries in ours["hooks"].items()
     }
     return {event: entries for event, entries in found.items() if entries}
 
 
-def _check(ours: dict, path: Path) -> int:
-    try:
-        missing = _missing(ours, json.loads(path.read_text(encoding="utf-8")))
-    except FileNotFoundError:
-        missing = ours["hooks"]
-    except ValueError as exc:
-        print(f"FAIL [live-hooks]: [HOOK-LIVE-01] {SETTINGS} is not valid JSON, so no live hook runs: {exc}")
-        return 1
-    if not missing:
+def _switched_off_in(project: Path) -> Path | None:
+    """The file whose `disableAllHooks` wins, by precedence: https://code.claude.com/docs/en/settings"""
+    home = Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude")
+    for path in (project / ".claude/settings.local.json", project / SETTINGS, home / "settings.json"):
+        value = _read(path).get("disableAllHooks")
+        if value is not None:
+            return path if value else None
+    return None
+
+
+def _check(ours: dict, project: Path) -> int:
+    missing = _missing(ours, _read(project / SETTINGS))
+    off = _switched_off_in(project)
+    if not missing and not off:
         print("OK [live-hooks]: the guard, the edit check and the stop gate are switched on.")
         return 0
-    print(f"FAIL [live-hooks]: [HOOK-LIVE-01] protection is switched off in {SETTINGS}:")
-    for event in missing:
+    print("FAIL [live-hooks]: [HOOK-LIVE-01] protection is switched off:")
+    for event in ours["hooks"] if off else missing:
         print(f"  - {event}: {PURPOSE.get(event, 'live hook missing')}")
-    print("    -> Remediation: run `python3 harness/checks/merge_hooks.py` (Windows: `python`), commit the file, and")
-    print("       start a new session. Not allowed to? Do not work around it: ask the owner to run that command.")
-    print("       If `disableAllHooks` is set, only the owner may remove it.")
+    if missing:
+        print(f"    -> Remediation: run `python3 harness/checks/merge_hooks.py` (Windows: `python`), commit {SETTINGS},")
+        print("       and start a new session. Not allowed to? Do not work around it: ask the owner to run that command.")
+    if off:
+        print(f"    -> Remediation: `disableAllHooks` is set in {off}. Ask the owner to remove it, then start a new session.")
     return 1
 
 
-def _merge(ours: dict, path: Path) -> int:
-    theirs = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-    hooks = theirs.setdefault("hooks", {})
-    for event, entries in _missing(ours, {"hooks": hooks}).items():
-        hooks.setdefault(event, []).extend(entries)
-    deny = theirs.setdefault("permissions", {}).setdefault("deny", [])
-    deny += [rule for rule in ours["permissions"]["deny"] if rule not in deny]
+def _merge(ours: dict, project: Path) -> int:
+    path = project / SETTINGS
+    theirs = _read(path)
+    hooks = theirs["hooks"] = theirs.get("hooks") or {}
+    for event, entries in _missing(ours, theirs).items():
+        hooks[event] = (hooks.get(event) or []) + entries
+    permissions = theirs["permissions"] = theirs.get("permissions") or {}
+    deny = permissions.get("deny") or []
+    permissions["deny"] = deny + [rule for rule in ours["permissions"]["deny"] if rule not in deny]
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(theirs, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     print(f"  [merge] live hooks into {SETTINGS}")
@@ -75,8 +100,12 @@ def main() -> int:
     parser.add_argument("--project", type=Path, default=ROOT)
     args = parser.parse_args()
     ours = json.loads((ROOT / "harness/live_hooks.json").read_text(encoding="utf-8"))
-    path = args.project / SETTINGS
-    return _check(ours, path) if args.check else _merge(ours, path)
+    try:
+        return (_check if args.check else _merge)(ours, args.project)
+    except ValueError as exc:
+        print(f"FAIL [live-hooks]: [HOOK-LIVE-01] cannot tell whether protection is on: {exc}")
+        print("    -> Remediation: make that file valid JSON, then run `python3 harness/checks/merge_hooks.py`.")
+        return 1
 
 
 if __name__ == "__main__":

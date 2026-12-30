@@ -235,8 +235,24 @@ def test_live_hooks_are_on(repo: Path) -> None:
     run(repo, sys.executable, script, ok=True)
     data = json.loads(settings.read_text(encoding="utf-8"))
     check("the printed command fixes it and keeps the rest", (gate()[0], data["model"], len(data["hooks"]["Stop"])), (0, "x", 2))
-    write(repo, ".claude/settings.json", json.dumps({**data, "disableAllHooks": True}))
-    check("switching all hooks off is caught", gate()[0], 1)
+    whole = settings.read_text(encoding="utf-8")
+    on = (sys.executable, script, "--check")
+    for rel in (".claude/settings.json", ".claude/settings.local.json"):
+        write(repo, rel, json.dumps({**data, "disableAllHooks": True}))
+        res = run(repo, *on)
+        check(f"hooks switched off in {rel} are caught", (res.returncode, f"set in {repo / rel}" in res.stdout), (1, True))
+    (repo / ".claude/settings.local.json").unlink()
+    write(repo, ".claude/settings.json", whole)
+    write(repo, "home/settings.json", '{"disableAllHooks": true}')
+    check("also in the personal settings", run(repo, *on, env={**os.environ, "CLAUDE_CONFIG_DIR": str(repo / "home")}).returncode, 1)
+    for text in ("", '{"hooks": null, "permissions": null}', "\ufeff{}"):
+        write(repo, ".claude/settings.json", text)
+        run(repo, sys.executable, script, ok=True)
+        run(repo, *on, ok=True)
+    write(repo, ".claude/settings.json", "// mine\n{}")
+    for cmd in (on, on[:2]):
+        res = run(repo, *cmd)
+        check("a file with comments gets advice, not a crash", (res.returncode, "valid JSON" in res.stdout), (1, True))
 
 
 def test_push_to_main(repo: Path) -> None:
@@ -245,10 +261,12 @@ def test_push_to_main(repo: Path) -> None:
     write(repo, "scripts/local-gate.sh", "exit 0\n")
     base = commit(repo)
 
+    env = {name: value for name, value in os.environ.items() if name != "HARNESS_ALLOW_FORCE_PUSH"}
+
     def push(ref: str, remote: str = base) -> int:
         head = run(repo, "git", "rev-parse", "HEAD", ok=True).stdout.strip()
         line = f"refs/heads/x {head} {ref} {remote}\n"
-        return subprocess.run(["sh", ".githooks/pre-push"], cwd=repo, input=line, text=True, capture_output=True, check=False).returncode
+        return subprocess.run(["sh", ".githooks/pre-push"], cwd=repo, input=line, text=True, capture_output=True, check=False, env=env).returncode
 
     write(repo, "README.md", "words\n")
     commit(repo)
@@ -257,6 +275,15 @@ def test_push_to_main(repo: Path) -> None:
     commit(repo)
     check("unverified code may not", push("refs/heads/main"), 1)
     check("a work branch needs no verdict yet", push("refs/heads/topic"), 0)
+    other = repo.parent / f"{repo.name}-trunk.git"
+    try:
+        run(repo, "git", "init", "-q", "--bare", "-b", "trunk", str(other), ok=True)
+        run(repo, "git", "push", "-q", "--no-verify", str(other), f"{base}:refs/heads/trunk", ok=True)
+        run(repo, "git", "remote", "add", "origin", str(other), ok=True)
+        check("a main branch with another name is found", push("refs/heads/trunk"), 1)
+        check("and work branches stay free", push("refs/heads/topic"), 0)
+    finally:
+        shutil.rmtree(other, ignore_errors=True)
     check("the first push of a new repository is fine", push("refs/heads/main", "0" * 40), 0)
     template = run(repo, sys.executable, "harness/checks/check_live_verdict.py", "--base", base, "--template", ok=True).stdout
     digest = template.split("**Diff**: `")[1].split("`")[0]

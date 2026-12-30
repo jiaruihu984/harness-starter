@@ -9,7 +9,21 @@ cd "$REPO_ROOT"
 # Git feeds one line per pushed ref: <local ref> <local oid> <remote ref> <remote oid>.
 PY=python3
 command -v python3 >/dev/null 2>&1 || PY=python
-default_ref="refs/heads/$(git symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null | sed 's|^[^/]*/||')"
+remote="${1:-origin}"
+
+# main, master, or whatever the remote calls its main branch. Only a clone records that name locally.
+is_main_branch() {
+  case "$1" in refs/heads/main|refs/heads/master) return 0 ;; refs/heads/*) ;; *) return 1 ;; esac
+  main_ref="$(git symbolic-ref "refs/remotes/$remote/HEAD" 2>/dev/null | sed "s|^refs/remotes/$remote/|refs/heads/|")" || true
+  if [ -z "$main_ref" ]; then
+    main_ref="$(GIT_TERMINAL_PROMPT=0 git ls-remote --symref "$remote" HEAD 2>/dev/null | sed -n 's|^ref: \(refs/heads/[^[:space:]]*\).*|\1|p')" || true
+  fi
+  if [ -z "$main_ref" ]; then
+    echo "WARN [pre-push]: cannot tell which branch is the main one, so $1 is pushed without asking for a verdict." >&2
+  fi
+  [ "$1" = "$main_ref" ]
+}
+
 pushed=""
 while read -r _local_ref local_oid remote_ref remote_oid; do
   case "$local_oid" in *[!0]*) pushed="$pushed $local_oid" ;; esac
@@ -18,8 +32,7 @@ while read -r _local_ref local_oid remote_ref remote_oid; do
   case "$local_oid" in
     *[!0]*)
       if git merge-base --is-ancestor "$remote_oid" "$local_oid" 2>/dev/null; then
-        case "$remote_ref" in refs/heads/main|refs/heads/master|"$default_ref") ;; *) continue ;; esac
-        if [ ! -f harness/checks/check_live_verdict.py ]; then continue; fi
+        if [ ! -f harness/checks/check_live_verdict.py ] || ! is_main_branch "$remote_ref"; then continue; fi
         "$PY" harness/checks/check_live_verdict.py --pushed --base "$remote_oid" --head "$local_oid" </dev/null || exit 1
         continue
       fi

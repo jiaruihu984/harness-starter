@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from gate_state import GitError, git, patch_digest
+from gate_state import GitError, git, main_branch, patch_digest
 
 SECTION = "Live Verdict"
 VERDICT_DIR = ".harness/verdicts"
@@ -63,7 +63,7 @@ def problems_in(body: str, digest: str) -> list[str]:
     return problems
 
 
-def _check_pushed(head: str, digest: str) -> int:
+def _check_pushed(base: str, head: str, digest: str) -> int:
     rel = f"{VERDICT_DIR}/{digest}.md"
     try:
         problems = problems_in(git(Path.cwd(), "show", f"{head}:{rel}"), digest)
@@ -80,13 +80,14 @@ def _check_pushed(head: str, digest: str) -> int:
     print("\n".join(f"  - {p}" for p in problems))
     print("    -> Remediation: push it to a branch and open a PR, or have a fresh agent that did not write the code")
     print(f"       run `/verify-change`, commit its section as `{rel}`, and push again.")
-    print("       Never fill in a verdict yourself.")
+    print(f"       Section to fill in: python3 harness/checks/check_live_verdict.py --base {base[:12]} --template")
+    print("       Several verified changes? Push them one at a time. Never fill in a verdict yourself.")
     return 0 if lean else 1
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Require an independent live verdict for this exact diff.")
-    parser.add_argument("--base", required=True, help="Branch or commit this work will merge into")
+    parser.add_argument("--base", help="Branch or commit this work will merge into (default: the main branch)")
     parser.add_argument("--head", default="HEAD")
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--template", action="store_true", help="Print the section the verifier fills in.")
@@ -96,7 +97,10 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
-        digest, files = patch_digest(Path.cwd(), args.base, args.head)
+        base = args.base or main_branch(Path.cwd())
+        if not base:
+            raise GitError("the main branch is unknown here; name it with `--base origin/<main branch>`")
+        digest, files = patch_digest(Path.cwd(), base, args.head)
     except GitError as exc:
         print(f"ERROR [live-verdict]: cannot compare with the base, so no verdict is possible.\n{exc}")
         return 2
@@ -107,7 +111,7 @@ def main() -> int:
         print(TEMPLATE.format(digest=digest))
         return 0
     if args.pushed:
-        return _check_pushed(args.head, digest)
+        return _check_pushed(base, args.head, digest)
     if problems := problems_in(os.environ.get("PR_BODY", ""), digest):
         print("FAIL [live-verdict]: [LIVE-VERDICT-01] no valid independent verdict for this code:")
         print("\n".join(f"  - {p}" for p in problems))

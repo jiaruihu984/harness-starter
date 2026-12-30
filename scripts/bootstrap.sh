@@ -127,7 +127,7 @@ fi
 
 if ! grep -q "danger_guard.mjs" "$DST_ROOT/.claude/settings.json" || ! grep -q "stop_gate_hook.py" "$DST_ROOT/.claude/settings.json"; then
   echo "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active."
-  echo "           Run: python3 harness/checks/merge_hooks.py (keeps what is already there), then start a new session."
+  echo "           Run: python3 $SRC_ROOT/harness/checks/merge_hooks.py --project $DST_ROOT (keeps what is already there), then start a new session."
 fi
 
 if [ "$OUTDATED" -gt 0 ]; then

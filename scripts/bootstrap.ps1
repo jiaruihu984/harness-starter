@@ -121,7 +121,7 @@ if ($Upgrade) {
 $settingsText = Get-Content -Raw (Join-Path $dstRoot ".claude/settings.json")
 if (-not ($settingsText.Contains("danger_guard.mjs") -and $settingsText.Contains("stop_gate_hook.py"))) {
     Write-Host "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active." -ForegroundColor Yellow
-    Write-Host "           Run: python harness/checks/merge_hooks.py (keeps what is already there), then start a new session." -ForegroundColor Yellow
+    Write-Host "           Run: python $srcRoot/harness/checks/merge_hooks.py --project $dstRoot (keeps what is already there), then start a new session." -ForegroundColor Yellow
 }
 
 if ($outdated -gt 0) {

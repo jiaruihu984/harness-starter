@@ -16,7 +16,7 @@ Cannot start a fresh agent? Then there is no verdict. Tell the owner the change 
 
 ## If you are the verifier
 1. Read the goal, then the diff only to learn which user actions it can affect. Do not score or restyle the code.
-2. Run `python3 harness/checks/check_live_verdict.py --base origin/main --template` (Windows: `python`). It prints the section to fill in, tied to this exact code.
+2. Run `python3 harness/checks/check_live_verdict.py --template` (Windows: `python`). Add `--base <branch or commit>` when the work will not merge into the main branch. It prints the section to fill in, tied to this exact code.
 3. **Before**: check out the merge base in a separate worktree (`scripts/worktree.*`) and do the user's steps there. A fix whose bug does not appear on the base is not proven.
 4. **After**: do the same steps on the change, with the project's `verify-<app>` skill if it has one. Then try to break it: empty and wrong input, doing it twice, reload, and the closest neighboring feature.
 5. Save proof of both runs: screenshots, responses, data read back. Look at it yourself; an unopened screenshot proves nothing.
