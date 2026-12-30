@@ -18,7 +18,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gate_state import GitError, changed_paths, git, is_code, passed_tree, record_pass, worktree_tree
+from gate_state import GitError, changed_paths, git, is_code, main_branch, passed_tree, record_pass, worktree_tree
 
 ROOT = Path(__file__).resolve().parents[2]
 LOCKFILES = {"uv.lock", "package-lock.json"}
@@ -66,18 +66,8 @@ def project_checks() -> bool:
     return ran
 
 
-def _base_ref() -> str | None:
-    for ref in ("origin/main", "origin/master"):
-        try:
-            git(ROOT, "rev-parse", "--verify", "--quiet", ref)
-        except GitError:
-            continue
-        return ref
-    return None
-
-
 def run_gate(fast: bool) -> bool:
-    steps = []
+    steps = [("Live hooks are switched on", lambda: _check("merge_hooks.py", "--check"))]
     if not fast:
         steps += [
             ("Harness integrity", lambda: _check("check_harness_integrity.py")),
@@ -88,7 +78,7 @@ def run_gate(fast: bool) -> bool:
         ("Diff discipline", lambda: _check("check_diff_discipline.py")),
         ("Decision logs are checkable", lambda: _check("check_decision_log.py")),
     ]
-    base = _base_ref()
+    base = main_branch(ROOT)
     if not fast and base:
         steps.append(("Changed tests to disclose in the PR", lambda: _check("check_test_changes.py", "--base", base, "--warn-only")))
     steps.append(("Project lint and tests", project_checks))
@@ -130,7 +120,8 @@ def main() -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     level = "fast" if args.fast else "full"
     # https://git-scm.com/docs/githooks: hooks inherit GIT_DIR, which would redirect the tests' own repositories.
-    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX"):
+    # The owner's push override must not reach the tests that prove pushes are refused.
+    for name in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "HARNESS_ALLOW_FORCE_PUSH"):
         os.environ.pop(name, None)
     try:
         tree = worktree_tree(ROOT)

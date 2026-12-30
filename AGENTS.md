@@ -15,7 +15,7 @@
 ## Inverted Trust Pyramid & Decision Discipline (`.harness/engineering-workflow.md`)
 1. **Path & Architecture Boundaries** (`contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; rules activate only for paths you actually create).
 2. **Live Hooks & Mechanical Sensors** (`.claude/settings.json` runs `danger_guard.mjs` before tool calls, `post_edit_hook.py` after each file edit, and `stop_gate_hook.py` before stopping; `pre-commit` enforces `ratchet.py` + `DIFF-TEST-01`/`DIFF-ASSERT-01`; no `useEffect`, raw timers or unlinked comments in product code: `TS-EFFECT-01`, `TS-TIMER-01`, `HYG-CMT-02`).
-3. **Review Proof, Not Code** — `local-gate` runs the real app (`LIVE-VERIFY-01`); a PR needs a PASS from an agent that did not write the code (`LIVE-VERDICT-01`). Never write your own verdict.
+3. **Review Proof, Not Code** — `local-gate` runs the real app (`LIVE-VERIFY-01`); a PR or a direct push to the main branch needs a PASS from an agent that did not write the code (`LIVE-VERDICT-01`). Never write your own verdict.
 4. **Engineering Hygiene** — Identify canonical problem variants first; reuse mature open-source before rolling custom infra; match real scale (no 100k-QPS over-engineering, no brittle toy hacks); verify current stable stack (`STACK-OBS-01/02`); isolate parallel writing subagents and keep Author ≠ Reviewer.
 
 ## Progressive Disclosure Map

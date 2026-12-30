@@ -15,7 +15,7 @@
 ## Live Verdict
 
 <!-- Written by an agent that did NOT write this change. Get the section with:
-python3 harness/checks/check_live_verdict.py --base origin/main --template
+python3 harness/checks/check_live_verdict.py --template
 CI rejects a missing, failing or outdated verdict. Docs-only changes do not need one. -->
 
 - **Verdict**: <!-- PASS | PASS+NOTES | FAIL -->

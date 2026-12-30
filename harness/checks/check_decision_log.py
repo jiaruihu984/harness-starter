@@ -17,7 +17,7 @@ import re
 import sys
 from pathlib import Path
 
-from gate_state import GitError, find_root, git
+from gate_state import GitError, find_root, git, main_branch
 
 COLUMNS = ["timestamp", "phase", "decision", "reason", "evidence", "outcome"]
 TASKS = ".harness/tasks"
@@ -106,16 +106,6 @@ def _honest_rows(root: Path, rel: str) -> set[str]:
     return rows
 
 
-def _main_branch(root: Path) -> str | None:
-    for ref in ("origin/HEAD", "origin/main", "origin/master"):
-        try:
-            git(root, "rev-parse", "--verify", "--quiet", ref)
-        except GitError:
-            continue
-        return ref
-    return None
-
-
 def _merged_rows(root: Path, rel: str, main_ref: str | None) -> set[str]:
     try:
         return set(git(root, "show", f"{main_ref}:{rel}").splitlines()) if main_ref else set()
@@ -147,7 +137,7 @@ def main() -> int:
         p.relative_to(root).as_posix(): p.read_text(encoding="utf-8").splitlines()
         for p in sorted((root / TASKS).rglob("decisions.tsv"))
     }
-    main_ref = _main_branch(root)
+    main_ref = main_branch(root)
     try:
         shallow = git(root, "rev-parse", "--is-shallow-repository") == "true"
     except GitError:

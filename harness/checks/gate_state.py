@@ -43,6 +43,16 @@ def git(root: Path, *args: str, env: dict[str, str] | None = None) -> str:
     return proc.stdout.decode("utf-8", "replace").strip("\n")
 
 
+def main_branch(root: Path) -> str | None:
+    for ref in ("origin/HEAD", "origin/main", "origin/master"):
+        try:
+            git(root, "rev-parse", "--verify", "--quiet", ref)
+        except GitError:
+            continue
+        return ref
+    return None
+
+
 def find_root(start: Path) -> Path:
     """The harness checkout containing `start` (so worktrees resolve to themselves), else this one."""
     for folder in (start, *start.parents):

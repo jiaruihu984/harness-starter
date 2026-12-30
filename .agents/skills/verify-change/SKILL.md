@@ -10,13 +10,13 @@ A green build, a passing CI run and an approving code review are not verdicts. O
 ## If you wrote the change
 1. Commit it and run `scripts/local-gate.*`.
 2. Hand it to a **fresh** agent (subagent or new session). Give it the user-visible goal, the branch, the base branch and this skill. Do not give it your reasoning, your expected result, or a hint of what to conclude.
-3. Paste its section into the PR description unedited. On `FAIL`, fix the code and ask a fresh agent again.
+3. Paste its section into the PR description unedited. Pushing straight to the main branch without a PR? Commit the section as `.harness/verdicts/<diff>.md` instead, where `<diff>` is the code on its **Diff** line; `pre-push` refuses the push without it. On `FAIL`, fix the code and ask a fresh agent again.
 
 Cannot start a fresh agent? Then there is no verdict. Tell the owner the change is UNVERIFIED and ask them to open a new session with "验收一下这个分支". Never write the verdict yourself.
 
 ## If you are the verifier
 1. Read the goal, then the diff only to learn which user actions it can affect. Do not score or restyle the code.
-2. Run `python3 harness/checks/check_live_verdict.py --base origin/main --template` (Windows: `python`). It prints the section to fill in, tied to this exact code.
+2. Run `python3 harness/checks/check_live_verdict.py --template` (Windows: `python`). Add `--base <branch or commit>` when the work will not merge into the main branch. It prints the section to fill in, tied to this exact code.
 3. **Before**: check out the merge base in a separate worktree (`scripts/worktree.*`) and do the user's steps there. A fix whose bug does not appear on the base is not proven.
 4. **After**: do the same steps on the change, with the project's `verify-<app>` skill if it has one. Then try to break it: empty and wrong input, doing it twice, reload, and the closest neighboring feature.
 5. Save proof of both runs: screenshots, responses, data read back. Look at it yourself; an unopened screenshot proves nothing.
@@ -27,4 +27,4 @@ Cannot start a fresh agent? Then there is no verdict. Tell the owner the change 
 
 Return the filled section and nothing you did not observe. Do not fix the code: a verifier who edits becomes an author.
 
-CI (`LIVE-VERDICT-01`) rejects a missing, failing or outdated verdict. It cannot tell who really ran the app, so honesty here is on you.
+CI and `pre-push` (`LIVE-VERDICT-01`) reject a missing, failing or outdated verdict. It cannot tell who really ran the app, so honesty here is on you.
