@@ -89,7 +89,7 @@ function walkFiles(dir, out = []) {
 }
 
 const RAW_TIMER_RE =
-  /(?:(?<![\w$.])(?<!\btypeof\s+)|\b(?:window|globalThis|global|self)\??\.)(?:setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)(?!\w)/;
+  /(?:(?<![\w$.])(?<!\btypeof\s+)|\b(?:window|globalThis|global|self)\??\.)(?:setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)\s*(?:\?\.\s*)?\(|=\s*(?:\w+\.)?(?:setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)(?!\w)/;
 const COMMENT_RE = /(?<!:)\/\/[^\n]*|\/\*[^]*?(?:\*\/|$(?![^]))/y;
 const STRING_RE = /"(?:\\[^]|[^"\\\n])*"|'(?:\\[^]|[^'\\\n])*'|`(?:\\[^]|[^`\\])*`/y;
 const REGEX_RE = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;

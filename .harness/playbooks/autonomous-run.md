@@ -15,7 +15,7 @@ Triggered for long unattended runs ("keep going until X passes", multi-package m
 4. **Keep or discard**:
    - Verified progress → commit cleanly.
    - No progress or regression → discard/revert immediately (never let failed edits accumulate).
-5. Append one row to `.harness/tasks/<slug>/decisions.tsv` as it happens, with evidence as `commit:<sha>`, `file:<path>`, `url:<link>` or `none:<reason>`. Never edit an old row: append a correction.
+5. Append one row to `.harness/tasks/<slug>/decisions.tsv` as it happens, with evidence as `commit:<sha>`, `file:<path>`, `url:<link>` or `none:<reason>`. Never edit an old row: append one that says `corrects <timestamp of the wrong row>` and what is true.
 6. **Stop-the-line escape hatch**: Never silently relax the finish condition to declare victory. If blocked or plateaued after genuine pivots, checkpoint cleanly and write why you stopped.
 
 ## Morning Audit

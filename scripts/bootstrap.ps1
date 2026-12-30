@@ -114,6 +114,10 @@ if (Test-Path (Join-Path $dstRoot ".git")) {
     Write-Host "  [hook] Activated git core.hooksPath = .githooks" -ForegroundColor Cyan
 }
 
+if ($Upgrade) {
+    python (Join-Path $srcRoot "harness/checks/merge_hooks.py") (Join-Path $srcRoot ".claude/settings.json") (Join-Path $dstRoot ".claude/settings.json")
+}
+
 $settingsText = Get-Content -Raw (Join-Path $dstRoot ".claude/settings.json")
 if (-not ($settingsText.Contains("danger_guard.mjs") -and $settingsText.Contains("stop_gate_hook.py"))) {
     Write-Host "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active." -ForegroundColor Yellow

@@ -119,6 +119,12 @@ if [ -d "$DST_ROOT/.git" ]; then
   echo "  [hook] Activated git core.hooksPath = .githooks"
 fi
 
+if [ "$UPGRADE" -eq 1 ]; then
+  PY=python3
+  command -v python3 >/dev/null 2>&1 || PY=python
+  "$PY" "$SRC_ROOT/harness/checks/merge_hooks.py" "$SRC_ROOT/.claude/settings.json" "$DST_ROOT/.claude/settings.json"
+fi
+
 if ! grep -q "danger_guard.mjs" "$DST_ROOT/.claude/settings.json" || ! grep -q "stop_gate_hook.py" "$DST_ROOT/.claude/settings.json"; then
   echo "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active."
   echo "           Merge \`permissions.deny\` and every \`hooks\` entry from $SRC_ROOT/.claude/settings.json into it."

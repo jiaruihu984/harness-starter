@@ -140,6 +140,29 @@ def test_decision_log(repo: Path) -> None:
     script = "harness/checks/check_decision_log.py"
     check("deleting a log is not a way out", run(repo, sys.executable, script).returncode, 1)
 
+    old_name = header + row(5, "file:src/before.py")
+    write(repo, "src/before.py", "X = 1\n")
+    write(repo, ".harness/tasks/import/decisions.tsv", first + row(4, "none: only a naming choice"))
+    write(repo, ".harness/tasks/rename/decisions.tsv", old_name)
+    commit(repo)
+    run(repo, "git", "mv", "src/before.py", "src/after.py", ok=True)
+    write(repo, ".harness/tasks/rename/decisions.tsv", old_name + row(6, "file:src/after.py"))
+    check("a later rename does not condemn a row", run(repo, sys.executable, script).returncode, 0)
+    merged_out_of_order = header + row(6, "file:src/after.py") + row(5, "file:src/before.py")
+    commit(repo)
+    write(repo, ".harness/tasks/rename/decisions.tsv", merged_out_of_order)
+    check("unsorted rows are reported", run(repo, sys.executable, script).returncode, 1)
+    wrong = old_name + row(6, "file:src/after.py") + row(7, "commit:deadbeefdeadbeef")
+    write(repo, ".harness/tasks/rename/decisions.tsv", wrong)
+    commit(repo)
+    check("a wrong committed row blocks", run(repo, sys.executable, script).returncode, 1)
+    fixed = wrong + row(8, "none: the commit was never made").replace("kept it", "corrects 2026-01-07T00:00:00Z")
+    write(repo, ".harness/tasks/rename/decisions.tsv", fixed)
+    check("appending a correction clears it", run(repo, sys.executable, script).returncode, 0)
+    write(repo, ".harness/tasks/rename/decisions.tsv", fixed + row(9, "none: written in advance").replace("2026", "2099"))
+    check("a future row fails", run(repo, sys.executable, script).returncode, 1)
+    write(repo, ".harness/tasks/rename/decisions.tsv", fixed)
+
     lost = header + row(2, "commit:deadbeefdeadbeef") + row(3, "file:src/renamed_since.py")
     audit(lost)
     check("unmerged rows must resolve", run(repo, sys.executable, script).returncode, 1)
@@ -166,7 +189,7 @@ const s = useEffectEvent(go);
 type T = ReturnType<typeof setTimeout>;
 const help = "call setTimeout(fn) or useEffect(fn) // no";
 const isUrl = (u: string) => /^https?:\\/\\//.test(u);
-const page = <p>see https://example.com/docs now, don't panic</p>;
+const page = <p>call setTimeout or see https://example.com/docs now, don't panic</p>;
 """
     check("scoped timers and look-alikes pass", scan("src/entrypoints/a.client.ts", fine).startswith("OK"), True)
     allowed = 'import { useEffect } from "react";\nuseEffect(go); // harness-allow: TS-EFFECT-01 -- widget has no hook API\n'
@@ -193,17 +216,37 @@ const page = <p>see https://example.com/docs now, don't panic</p>;
     check("jsdoc passes", scan("src/domain/a.ts", "/** Public contract. */\nexport const a = 1;\n").startswith("OK"), True)
 
 
+def test_day_one(repo: Path) -> None:
+    bootstrap = ROOT / "scripts/bootstrap.sh"
+    if not bootstrap.is_file() or os.name == "nt":
+        return
+    project = repo / "fresh"
+    project.mkdir()
+    run(project, "git", "init", "-q", ok=True)
+    run(project, "bash", str(bootstrap), str(project), "--scaffold", "fullstack", ok=True)
+    res = run(project, sys.executable, "harness/checks/ratchet.py", "--check")
+    check(f"a new project starts clean:\n{res.stdout}", res.returncode, 0)
+    settings = project / ".claude/settings.json"
+    old = json.loads(settings.read_text(encoding="utf-8"))
+    del old["hooks"]["SessionStart"]
+    old["hooks"]["Stop"].append({"hooks": [{"type": "command", "command": "mine.sh"}]})
+    settings.write_text(json.dumps(old), encoding="utf-8")
+    run(project, "bash", str(bootstrap), str(project), "--upgrade", ok=True)
+    hooks = json.loads(settings.read_text(encoding="utf-8"))["hooks"]
+    check("an upgrade adds missing hooks once and keeps the owner's", (len(hooks["SessionStart"]), len(hooks["Stop"])), (1, 2))
+
+
 def test_wiring() -> None:
     settings = json.loads((ROOT / ".claude/settings.json").read_text(encoding="utf-8"))["hooks"]
     for event, script in (("SessionStart", "stop_gate_hook.py"), ("Stop", "stop_gate_hook.py"), ("PostToolUse", "post_edit_hook.py")):
-        check(f"{event} hook", script in json.dumps(settings[event]), True)
+        check(f"{event} hook", script in json.dumps(settings.get(event, [])), True)
     evidence = (ROOT / ".github/workflows/pr-evidence.yml").read_text(encoding="utf-8")
     for script in ("check_live_verdict", "check_test_changes", "check_diff_discipline"):
         check(f"{script} in CI", script in evidence, True)
 
 
 def main() -> int:
-    for test in (test_live_verify, test_verdict, test_decision_log, test_banned_patterns):
+    for test in (test_live_verify, test_verdict, test_decision_log, test_banned_patterns, test_day_one):
         with tempfile.TemporaryDirectory() as tmp:
             test(make_repo(Path(tmp).resolve()))
     test_wiring()

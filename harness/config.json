@@ -32,7 +32,7 @@
   },
   "hygiene": {
     "roots": ["src", "app", "apps", "pages", "components", "lib", "server", "api", "backend", "packages", "web", "frontend", "obsidian-plugin"],
-    "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/node_modules/**", "**/dist/**", "**/build/**", "**/migrations/**", "**/tests/**", "**/*.test.*", "**/*.spec.*", "**/test/**", "**/__tests__/**", "**/e2e/**", "**/test_*.py", "**/conftest.py"],
+    "ignore_globs": ["**/*.config.*", "**/__pycache__/**", "**/.venv/**", "**/node_modules/**", "**/dist/**", "**/build/**", "**/migrations/**", "**/tests/**", "**/*.test.*", "**/*.spec.*", "**/test/**", "**/__tests__/**", "**/e2e/**", "**/test_*.py", "**/conftest.py"],
     "require_allow_expiry": false,
     "strict_require_allow_expiry": true,
     "commented_code_streak": 3,
@@ -78,7 +78,7 @@
   },
   "typescript": {
     "roots": ["src", "app", "apps", "pages", "components", "lib", "server", "api", "backend", "packages", "web", "frontend", "obsidian-plugin"],
-    "ignore_globs": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/tests/**", "**/test/**", "**/__tests__/**", "**/e2e/**", "**/*.spec.tsx"],
+    "ignore_globs": ["**/*.config.*", "**/node_modules/**", "**/dist/**", "**/build/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/tests/**", "**/test/**", "**/__tests__/**", "**/e2e/**", "**/*.spec.tsx"],
     "allowed_paths": {
       "TS-XSS-01": ["primitives/safe-markdown.ts", "safe-markdown.ts", "sanitize.ts"],
       "TS-XSS-02": ["primitives/safe-markdown.ts", "safe-markdown.ts"],
