@@ -122,12 +122,12 @@ fi
 if [ "$UPGRADE" -eq 1 ]; then
   PY=python3
   command -v python3 >/dev/null 2>&1 || PY=python
-  "$PY" "$SRC_ROOT/harness/checks/merge_hooks.py" "$SRC_ROOT/.claude/settings.json" "$DST_ROOT/.claude/settings.json"
+  "$PY" "$SRC_ROOT/harness/checks/merge_hooks.py" --project "$DST_ROOT"
 fi
 
 if ! grep -q "danger_guard.mjs" "$DST_ROOT/.claude/settings.json" || ! grep -q "stop_gate_hook.py" "$DST_ROOT/.claude/settings.json"; then
   echo "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active."
-  echo "           Merge \`permissions.deny\` and every \`hooks\` entry from $SRC_ROOT/.claude/settings.json into it."
+  echo "           Run: python3 harness/checks/merge_hooks.py (keeps what is already there), then start a new session."
 fi
 
 if [ "$OUTDATED" -gt 0 ]; then

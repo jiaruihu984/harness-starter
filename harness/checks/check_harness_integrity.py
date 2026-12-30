@@ -51,6 +51,7 @@ def main() -> int:
         ".harness/playbooks/bug-fix.md",
         ".harness/playbooks/feature.md",
         ".harness/templates/resume.md",
+        "harness/live_hooks.json",
         ".github/workflows/live-verify.yml",
         ".githooks/pre-commit",
         ".github/CODEOWNERS",

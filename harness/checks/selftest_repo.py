@@ -40,6 +40,7 @@ def copy_harness(repo: Path) -> None:
     shutil.copytree(ROOT / "harness", repo / "harness", ignore=shutil.ignore_patterns("__pycache__"))
     shutil.copytree(ROOT / ".githooks", repo / ".githooks")
     write(repo, "scripts/local-gate.sh", (ROOT / "scripts/local-gate.sh").read_text(encoding="utf-8"))
+    write(repo, ".claude/settings.json", (ROOT / "harness/live_hooks.json").read_text(encoding="utf-8"))
     path = repo / "harness/config.json"
     cfg = json.loads(path.read_text(encoding="utf-8"))
     cfg["profile"] = "standard"

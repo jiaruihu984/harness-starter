@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Independent verdict gate (LIVE-VERDICT-01): someone who did not write the change ran it (zero deps).
 
-The PR carries a verdict from a fresh agent that ran the base version and the changed version the way
+The PR, or a direct push to the main branch, carries a verdict from a fresh agent that ran the base version and the changed version the way
 a user would (`/verify-change`). The verdict names a digest of the code diff, so any later code change
 voids it, while docs edits and merging the base branch do not. CI cannot prove who ran what; it proves
 that a complete, passing verdict exists for exactly this code.
@@ -11,14 +11,16 @@ Exit codes: 0 = valid or not needed, 1 = missing, failing or stale, 2 = cannot c
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import re
 import sys
 from pathlib import Path
 
-from gate_state import GitError, patch_digest
+from gate_state import GitError, git, patch_digest
 
 SECTION = "Live Verdict"
+VERDICT_DIR = ".harness/verdicts"
 FIELDS = ("Ran", "Before", "After", "Evidence")
 MIN_CHARS = 10
 TEMPLATE = """## Live Verdict
@@ -61,6 +63,27 @@ def problems_in(body: str, digest: str) -> list[str]:
     return problems
 
 
+def _check_pushed(head: str, digest: str) -> int:
+    rel = f"{VERDICT_DIR}/{digest}.md"
+    try:
+        problems = problems_in(git(Path.cwd(), "show", f"{head}:{rel}"), digest)
+    except GitError:
+        problems = [f"`{rel}` is not in the pushed commits"]
+    if not problems:
+        print(f"OK [live-verdict]: independent verdict matches this code (`{rel}`).")
+        return 0
+    try:
+        lean = json.loads(git(Path.cwd(), "show", f"{head}:harness/config.json")).get("profile") == "lean"
+    except (GitError, ValueError):
+        lean = False
+    print(f"{'WARN' if lean else 'FAIL'} [live-verdict]: [LIVE-VERDICT-01] code goes straight to the main branch unverified:")
+    print("\n".join(f"  - {p}" for p in problems))
+    print("    -> Remediation: push it to a branch and open a PR, or have a fresh agent that did not write the code")
+    print(f"       run `/verify-change`, commit its section as `{rel}`, and push again.")
+    print("       Never fill in a verdict yourself.")
+    return 0 if lean else 1
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Require an independent live verdict for this exact diff.")
     parser.add_argument("--base", required=True, help="Branch or commit this work will merge into")
@@ -68,6 +91,7 @@ def main() -> int:
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--template", action="store_true", help="Print the section the verifier fills in.")
     mode.add_argument("--check", action="store_true", help="Check the PR description in $PR_BODY.")
+    mode.add_argument("--pushed", action="store_true", help="Check the verdict file inside --head (.githooks/pre-push).")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -82,6 +106,8 @@ def main() -> int:
     if args.template:
         print(TEMPLATE.format(digest=digest))
         return 0
+    if args.pushed:
+        return _check_pushed(args.head, digest)
     if problems := problems_in(os.environ.get("PR_BODY", ""), digest):
         print("FAIL [live-verdict]: [LIVE-VERDICT-01] no valid independent verdict for this code:")
         print("\n".join(f"  - {p}" for p in problems))

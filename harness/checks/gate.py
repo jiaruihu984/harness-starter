@@ -77,7 +77,7 @@ def _base_ref() -> str | None:
 
 
 def run_gate(fast: bool) -> bool:
-    steps = []
+    steps = [("Live hooks are switched on", lambda: _check("merge_hooks.py", "--check"))]
     if not fast:
         steps += [
             ("Harness integrity", lambda: _check("check_harness_integrity.py")),

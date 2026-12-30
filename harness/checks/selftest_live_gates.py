@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
+import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -216,6 +218,59 @@ const page = <p>call setTimeout or see https://example.com/docs now, don't panic
     check("jsdoc passes", scan("src/domain/a.ts", "/** Public contract. */\nexport const a = 1;\n").startswith("OK"), True)
 
 
+def test_live_hooks_are_on(repo: Path) -> None:
+    script = "harness/checks/merge_hooks.py"
+    settings = repo / ".claude/settings.json"
+
+    def gate() -> tuple[int, str]:
+        res = run(repo, sys.executable, "harness/checks/gate.py", "--fast")
+        return res.returncode, res.stdout
+
+    check("a full installation passes", gate()[0], 0)
+    settings.unlink()
+    code, out = gate()
+    check("missing settings block the gate in plain words", (code, "dangerous commands are not blocked" in out), (1, True))
+    write(repo, ".claude/settings.json", '{"model": "x", "hooks": {"Stop": [{"hooks": [{"command": "mine.sh"}]}]}}')
+    check("foreign hooks are not ours", gate()[0], 1)
+    run(repo, sys.executable, script, ok=True)
+    data = json.loads(settings.read_text(encoding="utf-8"))
+    check("the printed command fixes it and keeps the rest", (gate()[0], data["model"], len(data["hooks"]["Stop"])), (0, "x", 2))
+    write(repo, ".claude/settings.json", json.dumps({**data, "disableAllHooks": True}))
+    check("switching all hooks off is caught", gate()[0], 1)
+
+
+def test_push_to_main(repo: Path) -> None:
+    if not shutil.which("sh"):
+        return
+    write(repo, "scripts/local-gate.sh", "exit 0\n")
+    base = commit(repo)
+
+    def push(ref: str, remote: str = base) -> int:
+        head = run(repo, "git", "rev-parse", "HEAD", ok=True).stdout.strip()
+        line = f"refs/heads/x {head} {ref} {remote}\n"
+        return subprocess.run(["sh", ".githooks/pre-push"], cwd=repo, input=line, text=True, capture_output=True, check=False).returncode
+
+    write(repo, "README.md", "words\n")
+    commit(repo)
+    check("docs may go straight to main", push("refs/heads/main"), 0)
+    write(repo, "server/app.py", "VALUE = 1\n")
+    commit(repo)
+    check("unverified code may not", push("refs/heads/main"), 1)
+    check("a work branch needs no verdict yet", push("refs/heads/topic"), 0)
+    check("the first push of a new repository is fine", push("refs/heads/main", "0" * 40), 0)
+    template = run(repo, sys.executable, "harness/checks/check_live_verdict.py", "--base", base, "--template", ok=True).stdout
+    digest = template.split("**Diff**: `")[1].split("`")[0]
+    write(repo, f".harness/verdicts/{digest}.md", VERDICT.format(verdict="FAIL", digest=digest, notes="None"))
+    commit(repo)
+    check("a FAIL does not open main", push("refs/heads/main"), 1)
+    write(repo, f".harness/verdicts/{digest}.md", VERDICT.format(verdict="PASS", digest=digest, notes="None"))
+    commit(repo)
+    check("a committed PASS does", push("refs/heads/main"), 0)
+    write(repo, "server/app.py", "VALUE = 2\n")
+    commit(repo)
+    check("and is void after the next change", push("refs/heads/main"), 1)
+
+
 def test_day_one(repo: Path) -> None:
     bootstrap = ROOT / "scripts/bootstrap.sh"
     if not bootstrap.is_file() or os.name == "nt":
@@ -246,7 +301,7 @@ def test_wiring() -> None:
 
 
 def main() -> int:
-    for test in (test_live_verify, test_verdict, test_decision_log, test_banned_patterns, test_day_one):
+    for test in (test_live_verify, test_verdict, test_decision_log, test_banned_patterns, test_live_hooks_are_on, test_push_to_main, test_day_one):
         with tempfile.TemporaryDirectory() as tmp:
             test(make_repo(Path(tmp).resolve()))
     test_wiring()
