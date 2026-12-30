@@ -60,6 +60,7 @@ def test_stop(repo: Path) -> None:
         return hook(repo, STOP, hook_event_name="Stop", session_id="s1", **kw)[0]
 
     hook(repo, STOP, hook_event_name="SessionStart", session_id="s1")
+    check("a fresh clone gets its git hooks", run(repo, "git", "config", "core.hooksPath").stdout.strip(), ".githooks")
     check("an untouched session may stop", stop(), 0)
     write(repo, "docs/note.md", "words\n")
     check("prose needs no gate", stop(), 0)

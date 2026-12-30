@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Claude Code SessionStart + Stop hook: no quiet "done" on code the gate has not passed.
 
-SessionStart records the starting code state and points the agent at paused work.
+SessionStart activates the git hooks (a fresh clone has them off), records the starting code state and points the agent at paused work.
 Stop blocks once while any code changed in this session has not passed `local-gate`. If the agent
 stops anyway, the owner sees a warning, because a hook must never trap an agent in a loop.
 """
@@ -11,7 +11,7 @@ import json
 import sys
 from pathlib import Path
 
-from gate_state import GitError, find_root, start_session, unverified_files
+from gate_state import GitError, find_root, git, start_session, unverified_files
 
 BLOCK = """[harness:stop-gate] {count} changed code file(s) have not passed the gate: {files}
 Run `./scripts/local-gate.sh --fast` (Windows: `.\\scripts\\local-gate.ps1 -Fast`) and fix what it reports.
@@ -33,7 +33,18 @@ def _summary(files: list[str]) -> str:
     return ", ".join(files[:6]) + (" ..." if len(files) > 6 else "")
 
 
+def _activate_git_hooks(root: Path) -> None:
+    try:
+        current = git(root, "config", "core.hooksPath")
+    except GitError:
+        git(root, "config", "core.hooksPath", ".githooks")
+        return
+    if (root / current).resolve() != (root / ".githooks").resolve():
+        print(f"[harness] Git hooks point at `{current}`, so commits and pushes are NOT gated here. Tell the owner.")
+
+
 def _start(root: Path, session_id: str) -> int:
+    _activate_git_hooks(root)
     if tasks := paused_tasks(root):
         print("[harness] Paused work exists: " + ", ".join(tasks))
         print("Tell the owner about it, and use `/pause-resume` if they want to continue it.")
