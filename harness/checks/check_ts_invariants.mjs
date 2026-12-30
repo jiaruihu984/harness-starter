@@ -13,6 +13,50 @@ import path from "node:path";
 
 const ALLOW_RE = /\/\/\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$/;
 
+function hasNestedQuantifier(pattern) {
+  let inClass = false;
+  let escaped = false;
+  const stack = [];
+  for (let i = 0; i < pattern.length; i++) {
+    const ch = pattern[i];
+    if (escaped) { escaped = false; continue; }
+    if (ch === "\\") { escaped = true; continue; }
+    if (inClass) { if (ch === "]") inClass = false; continue; }
+    if (ch === "[") { inClass = true; continue; }
+    if (ch === "(") { stack.push(false); continue; }
+    if (ch === ")") {
+      const innerQuant = stack.length > 0 ? stack.pop() : false;
+      const nxt = pattern[i + 1] ?? "";
+      const outerQuant =
+        nxt === "+" ||
+        nxt === "*" ||
+        (nxt === "{" && /^\{\d*,?\d*\}/.test(pattern.slice(i + 1, i + 12)));
+      if (innerQuant && outerQuant) return true;
+      if ((innerQuant || outerQuant) && stack.length > 0) stack[stack.length - 1] = true;
+      continue;
+    }
+    if ((ch === "+" || ch === "*") && stack.length > 0) {
+      stack[stack.length - 1] = true;
+    } else if (ch === "{" && stack.length > 0 && /^\{\d*,\d*\}/.test(pattern.slice(i, i + 12))) {
+      stack[stack.length - 1] = true;
+    }
+  }
+  return false;
+}
+
+function extractRegexPatterns(codeLine) {
+  const found = [];
+  // new RegExp("...") / new RegExp('...')
+  for (const m of codeLine.matchAll(/\bnew\s+RegExp\s*\(\s*(['"])((?:\\.|(?!\1).)+)\1/g)) {
+    found.push(m[2]);
+  }
+  // Literal /.../flags (conservative: preceded by =, (, [, :, ,, ?, !, return, or start)
+  for (const m of codeLine.matchAll(/(?:^|[=(\[:,?!\s])\/((?:\\.|\[(?:\\.|[^\]])+\]|[^/\\\n])+)\/[gimsuydv]*/g)) {
+    found.push(m[1]);
+  }
+  return found;
+}
+
 function globToRegex(glob) {
   const escaped = glob
     .replace(/[.+^${}()|[\]\\]/g, "\\$&")
@@ -220,6 +264,19 @@ function checkFile(filePath, rel, cfg) {
         "Raw `console.log()` pollutes production stdout and lacks structured diagnostic context.",
         "Use the project's structured logger or remove debug logging before committing.",
       );
+    }
+
+    // TS-REGEX-01: Nested-quantifier ReDoS regex bomb
+    for (const pat of extractRegexPatterns(code)) {
+      if (hasNestedQuantifier(pat)) {
+        report(
+          line,
+          "TS-REGEX-01",
+          `Nested-quantifier regex \`/${pat.slice(0, 60)}/\` risks catastrophic backtracking (ReDoS) and UI freezes.`,
+          "Rewrite with linear non-overlapping character classes or a real parser, and add a 300-char hostile timing test (<50ms).",
+        );
+        break;
+      }
     }
 
     // TS-LAYER-01: Forbidden cross-layer imports

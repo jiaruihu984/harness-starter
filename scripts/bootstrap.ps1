@@ -33,6 +33,8 @@ $items = @(
     "harness",
     "scripts/local-gate.ps1",
     "scripts/local-gate.sh",
+    "scripts/worktree.ps1",
+    "scripts/worktree.sh",
     ".github/CODEOWNERS",
     ".github/PULL_REQUEST_TEMPLATE.md",
     ".github/workflows/ci-gate.yml",
@@ -59,7 +61,9 @@ function Copy-FileSafe([string]$srcFile, [string]$dstRel) {
 function Copy-TreeSafe([string]$srcBase, [string]$dstPrefix = "") {
     if (Test-Path $srcBase -PathType Container) {
         Get-ChildItem -Path $srcBase -Recurse -File | Where-Object {
-            $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and $_.Extension -ne '.pyc'
+            $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and
+            $_.Extension -ne '.pyc' -and
+            $_.Name -ne '.last-gate-ok'
         } | ForEach-Object {
             $subRel = $_.FullName.Substring($srcBase.Length + 1)
             $dstRel = if ($dstPrefix) { Join-Path $dstPrefix $subRel } else { $subRel }

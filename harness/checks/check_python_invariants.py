@@ -25,6 +25,59 @@ ALLOW_RE = re.compile(
 )
 RAW_HTTP_FUNCS = {"get", "post", "put", "patch", "delete", "head", "options", "request"}
 SUBPROCESS_FUNCS = {"run", "Popen", "call", "check_call", "check_output"}
+REGEX_FUNCS = {"compile", "search", "match", "fullmatch", "sub", "subn", "findall", "finditer", "split"}
+
+
+def _has_nested_quantifier(pattern: str) -> bool:
+    """Detect classic ReDoS nested quantifiers like `(a+)+`, `(\\s*)+`, `(.*){2,}` without
+    false-positiving on escaped literals or quantifiers inside `[...]` character classes."""
+    in_class = False
+    escaped = False
+    group_has_quant: list[bool] = []
+    i = 0
+    n = len(pattern)
+    while i < n:
+        ch = pattern[i]
+        if escaped:
+            escaped = False
+            i += 1
+            continue
+        if ch == "\\":
+            escaped = True
+            i += 1
+            continue
+        if in_class:
+            if ch == "]":
+                in_class = False
+            i += 1
+            continue
+        if ch == "[":
+            in_class = True
+            i += 1
+            continue
+        if ch == "(":
+            group_has_quant.append(False)
+            i += 1
+            continue
+        if ch == ")":
+            inner_quant = group_has_quant.pop() if group_has_quant else False
+            nxt = pattern[i + 1] if i + 1 < n else ""
+            is_outer_quant = nxt in {"+", "*"} or (
+                nxt == "{" and bool(re.match(r"\{\d*,?\d*\}", pattern[i + 1 : i + 12]))
+            )
+            if inner_quant and is_outer_quant:
+                return True
+            if (inner_quant or is_outer_quant) and group_has_quant:
+                group_has_quant[-1] = True
+            i += 1
+            continue
+        if ch in {"+", "*"} and group_has_quant:
+            # Skip lazy modifier `?` after quantifier; mark enclosing group quantified
+            group_has_quant[-1] = True
+        elif ch == "{" and group_has_quant and re.match(r"\{\d*,\d*\}", pattern[i : i + 12]):
+            group_has_quant[-1] = True
+        i += 1
+    return False
 
 
 @dataclass(frozen=True)
@@ -253,6 +306,18 @@ def check_file(path: Path, rel: str, cfg: dict) -> list[Violation]:
                     f"Naive `{chain}()` without explicit `tz=` causes local-timezone bugs across servers/clients.",
                     "Pass an explicit timezone: `datetime.now(timezone.utc)`.",
                 )
+
+            # PY-REGEX-01: Nested-quantifier ReDoS regex bomb
+            if chain.startswith("re.") and func_name in REGEX_FUNCS and node.args:
+                pat_arg = node.args[0]
+                if isinstance(pat_arg, ast.Constant) and isinstance(pat_arg.value, str):
+                    if _has_nested_quantifier(pat_arg.value):
+                        report(
+                            node.lineno,
+                            "PY-REGEX-01",
+                            f"Nested-quantifier regex `{pat_arg.value[:60]}` risks catastrophic backtracking (ReDoS).",
+                            "Rewrite with linear non-overlapping character classes or a real parser, and add a 300-char hostile timing test (<50ms).",
+                        )
 
         # PY-ERR-01: Bare except or silent `except Exception: pass`
         if isinstance(node, ast.ExceptHandler):

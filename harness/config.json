@@ -48,6 +48,14 @@
     "commented_code_streak": 3,
     "allowed_paths": {}
   },
+  "diff_discipline": {
+    "min_prod_lines_for_test": 20,
+    "strict_min_prod_lines_for_test": 5,
+    "warn_max_files": 15,
+    "warn_max_lines": 600,
+    "strict_max_files": 20,
+    "strict_max_lines": 800
+  },
   "python": {
     "roots": ["src", "scripts"],
     "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/migrations/**", "**/tests/**"],
@@ -57,7 +65,8 @@
       "PY-SEC-01": [],
       "PY-NET-01": [],
       "PY-ERR-01": [],
-      "PY-TIME-01": []
+      "PY-TIME-01": [],
+      "PY-REGEX-01": []
     },
     "forbidden_imports": [
       {
@@ -82,7 +91,8 @@
       "TS-UI-01": ["primitives/async-scope.ts", "notice.ts", "ew-notice.ts", "scope.ts"],
       "TS-ASYNC-01": ["primitives/async-scope.ts", "scope.ts", "timers.ts"],
       "TS-TYPE-01": [],
-      "TS-LOG-01": ["primitives/logger.ts", "logger.ts"]
+      "TS-LOG-01": ["primitives/logger.ts", "logger.ts"],
+      "TS-REGEX-01": []
     },
     "forbidden_imports": [
       {

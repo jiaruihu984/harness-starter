@@ -1,23 +1,73 @@
 #!/usr/bin/env bash
-# Local Pre-Push Hard Gate (Stage 2 -> Stage 3).
-# Run this after `/aicr` and before `git push`. Exits non-zero on any failure.
+# Local Verification Gate with Fast Inner-Loop (`--fast`) & Full Pre-Push modes.
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
+if [ "${1:-}" = "--fast" ]; then
+  echo "==> [FAST INNER-LOOP GATE]"
+  PROD_CHANGED=()
+  TEST_CHANGED=()
+  while IFS= read -r line; do
+    [ ${#line} -lt 4 ] && continue
+    rel="${line:3}"
+    rel="${rel##* -> }"
+    [ -f "$rel" ] || continue
+    case "$rel" in
+      harness/*|templates/*|configs/*|.harness/*) continue ;;
+    esac
+    case "$rel" in
+      tests/*|*/tests/*|*.test.*|*.spec.*|test_*.py|*/test_*.py) TEST_CHANGED+=("$rel") ;;
+      *) PROD_CHANGED+=("$rel") ;;
+    esac
+  done < <(git status --porcelain 2>/dev/null || true)
+
+  if [ ${#PROD_CHANGED[@]} -eq 0 ] && [ ${#TEST_CHANGED[@]} -eq 0 ]; then
+    python3 harness/checks/check_harness_integrity.py
+  else
+    if [ ${#PROD_CHANGED[@]} -gt 0 ]; then
+      echo "Checking ${#PROD_CHANGED[@]} changed prod file(s)..."
+      python3 harness/checks/check_architecture.py --roots "${PROD_CHANGED[@]}"
+      python3 harness/checks/check_comments_and_hygiene.py --roots "${PROD_CHANGED[@]}"
+      python3 harness/checks/check_stack_freshness.py --roots "${PROD_CHANGED[@]}"
+      PY_CHANGED=()
+      TS_CHANGED=()
+      for f in "${PROD_CHANGED[@]}"; do
+        case "$f" in
+          *.py) PY_CHANGED+=("$f") ;;
+          *.ts|*.tsx|*.js|*.jsx|*.mjs|*.cjs) TS_CHANGED+=("$f") ;;
+        esac
+      done
+      [ ${#PY_CHANGED[@]} -gt 0 ] && python3 harness/checks/check_python_invariants.py --roots "${PY_CHANGED[@]}"
+      [ ${#TS_CHANGED[@]} -gt 0 ] && node harness/checks/check_ts_invariants.mjs --roots "${TS_CHANGED[@]}"
+    fi
+    if [ ${#TEST_CHANGED[@]} -gt 0 ]; then
+      python3 harness/checks/check_test_integrity.py --roots "${TEST_CHANGED[@]}"
+    fi
+  fi
+  python3 harness/checks/check_diff_discipline.py
+  [ -d .harness ] && date -u +"%Y-%m-%dT%H:%M:%SZ" > .harness/.last-gate-ok
+  echo ""
+  echo "FAST GATE PASSED."
+  exit 0
+fi
+
 TESTS_RAN=0
 
-echo "==> [1/5] Harness integrity check"
+echo "==> [1/6] Harness integrity check"
 python3 harness/checks/check_harness_integrity.py
 
-echo "==> [2/5] Harness sensor self-tests (positive + negative proof)"
+echo "==> [2/6] Harness sensor self-tests (positive + negative proof)"
 python3 harness/checks/selftest.py
 
-echo "==> [3/5] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)"
+echo "==> [3/6] All sensors vs. ratchet baseline (architecture, hygiene, stack, tests, Python, TS)"
 python3 harness/checks/ratchet.py --check
 
-echo "==> [4/5] Changed tests to disclose in the PR (reported here, enforced in CI)"
+echo "==> [4/6] Diff discipline & local Test-Diff Audit (prod-needs-test, assertion weakening, narrow PR)"
+python3 harness/checks/check_diff_discipline.py
+
+echo "==> [5/6] Changed tests to disclose in the PR (reported here, enforced in CI)"
 for base in origin/main origin/master; do
   if git rev-parse --verify --quiet "$base" >/dev/null; then
     python3 harness/checks/check_test_changes.py --base "$base" --warn-only \
@@ -26,7 +76,7 @@ for base in origin/main origin/master; do
   fi
 done
 
-echo "==> [5/5] Project lint, typecheck & tests (auto-detected)"
+echo "==> [6/6] Project lint, typecheck & tests (auto-detected)"
 # harness/ ships its own self-tests; keep it out of the project's lint and test runs.
 if [ -f pyproject.toml ]; then
   if command -v uv >/dev/null 2>&1; then
@@ -50,6 +100,7 @@ for dir in . frontend web obsidian-plugin; do
   fi
 done
 
+[ -d .harness ] && date -u +"%Y-%m-%dT%H:%M:%SZ" > .harness/.last-gate-ok
 echo ""
 if [ "$TESTS_RAN" -eq 1 ]; then
   echo "ALL LOCAL GATES PASSED (sensors + project tests). Ready for git push & CI/CD."

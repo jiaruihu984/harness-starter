@@ -38,6 +38,8 @@ ITEMS=(
   "harness"
   "scripts/local-gate.ps1"
   "scripts/local-gate.sh"
+  "scripts/worktree.ps1"
+  "scripts/worktree.sh"
   ".github/CODEOWNERS"
   ".github/PULL_REQUEST_TEMPLATE.md"
   ".github/workflows/ci-gate.yml"
@@ -72,7 +74,7 @@ copy_tree() {
       dst_rel="$dst_prefix/$sub_rel"
     fi
     copy_file "$file" "$dst_rel"
-  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' -print0 | sort -z)
+  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' ! -name '.last-gate-ok' -print0 | sort -z)
 }
 
 echo "Bootstrapping harness into $DST_ROOT (scaffold=$SCAFFOLD) ..."
@@ -95,7 +97,7 @@ if [ "$SCAFFOLD" = "ts" ] || [ "$SCAFFOLD" = "fullstack" ]; then
   copy_file "$SRC_ROOT/configs/tsconfig.strict.json" "web/tsconfig.json"
 fi
 
-chmod +x "$DST_ROOT/scripts/local-gate.sh" "$DST_ROOT/.githooks/pre-commit" "$DST_ROOT/.githooks/pre-push" 2>/dev/null || true
+chmod +x "$DST_ROOT/scripts/local-gate.sh" "$DST_ROOT/scripts/worktree.sh" "$DST_ROOT/.githooks/pre-commit" "$DST_ROOT/.githooks/pre-push" 2>/dev/null || true
 
 if [ -d "$DST_ROOT/.git" ]; then
   git -C "$DST_ROOT" config core.hooksPath .githooks

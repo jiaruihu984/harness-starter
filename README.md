@@ -1,4 +1,4 @@
-# Harness Starter Kit (v2)
+# Harness Starter Kit (v3.0 — Live-Loop Edition)
 
 > **Self-evolving Harness Engineering template for AI coding agents** — fusing **Lauren Tan (`@poteto` / `pstack` / Dune Architecture)** principles with **big-tech AICR + 4-stage CI/Owner acceptance**.
 
@@ -129,10 +129,10 @@ Tell your agent:
 
 - **Concise Entry Contracts**: [`AGENTS.md`](AGENTS.md) (≤80 lines), [`CLAUDE.md`](CLAUDE.md) (≤40 lines), [`.cursor/rules/harness.mdc`](.cursor/rules/harness.mdc)
 - **Engineering Decision, Zero-Code-Reading & Subagent Rules**: [`.harness/engineering-workflow.md`](.harness/engineering-workflow.md) — Canonical Problem Variant First, Reuse Proven Open-Source First, Fit-for-Scale Engineering, Modern Mainstream Stack Only, Subagent Delegation/Isolation, Anti-Reward-Hacking Test Integrity, Irreversible/Paid Action Gate, Single-Source Contracts, and Reproducible `.env.example`/Lockfile Discipline.
-- **Physical Git Hooks**: [`.githooks/pre-commit`](.githooks/pre-commit) & [`.githooks/pre-push`](.githooks/pre-push)
-- **Dangerous-Command Guard** ([`harness/guards/danger_guard.mjs`](harness/guards/danger_guard.mjs), wired in [`.claude/settings.json`](.claude/settings.json)): blocks force-push, `reset --hard`, `clean -f`, `--no-verify`, root-level `rm -r`, and `.env` reads in Claude Code. `pre-push` also refuses history rewrites from any tool. It stops mistakes, not a determined bypass; for broader coverage (databases, cloud) consider [`destructive_command_guard`](https://github.com/Dicklesworthstone/destructive_command_guard).
+- **Live Runtime Hooks** ([`.claude/settings.json`](.claude/settings.json)): `PreToolUse` dangerous-command & `.env` guard ([`danger_guard.mjs`](harness/guards/danger_guard.mjs)), instant single-file `PostToolUse` invariant check (`post_edit_hook.py`), and `Stop` unverified-edit gate (`stop_gate_hook.py`). `pre-push` also refuses history rewrites from any tool.
+- **Physical Git Hooks, Fast Inner Loop & Worktree Tools**: [`.githooks/pre-commit`](.githooks/pre-commit), [`.githooks/pre-push`](.githooks/pre-push), `scripts/local-gate.{ps1,sh} --fast` (<10s changed-file inner loop), and `scripts/worktree.{ps1,sh}` (`new` with dependency links, `audit`, safe `cleanup`).
 - **Zero-Dependency Mechanical Sensors** ([`harness/checks/`](harness/checks/)):
-  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_python_invariants.py` · `check_ts_invariants.mjs` · `ratchet.py` (stop-the-bleeding legacy baseline) · `selftest.py`
+  - `check_harness_integrity.py` · `check_architecture.py` · `check_comments_and_hygiene.py` · `check_stack_freshness.py` · `check_test_integrity.py` · `check_test_changes.py` · `check_diff_discipline.py` · `check_python_invariants.py` (incl. ReDoS) · `check_ts_invariants.mjs` (incl. ReDoS) · `post_edit_hook.py` · `stop_gate_hook.py` · `ratchet.py` · `selftest.py`
 - **Strict Stack Configs** ([`configs/`](configs/)): `ruff.toml` (with `TID251` banned-api remediation), `pyrightconfig.json`, `eslint.config.mjs` (path-isolation `no-restricted-imports`), `tsconfig.strict.json`
 - **Self-Explaining Skeletons** ([`templates/`](templates/)): runnable `python-skeleton/` and `ts-skeleton/` demonstrating every boundary cleanly
 - **Self-Evolving Knowledge Base** ([`.harness/`](.harness/)):

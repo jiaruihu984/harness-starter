@@ -26,3 +26,10 @@
 - **Anti-Pattern**: Embedding `subprocess.list2cmdline` inside `cmd.exe /d /s /c "..."` (unquoted `&`/`^`/`%` paths like `D:\R&D\app` become command injection!), using regexes instead of `ast.parse()` for static security gates, or validating sandboxed executables by `basename` / trusting `PYTHONPATH` tail entries / thread-local reentrancy windows.
 - **Safe Primitive**: Never invoke shells (`shell=False`, pass env directly); use `ast.parse()` on full patched files for import/call security gates; verify executable `realpath` against read-only trusted directories.
 - **Mechanical Sensor**: `PY-SEC-01`.
+
+### `PF-16` — ReDoS Catastrophic Backtracking & Heuristic Security Guessing
+- **Severity**: `L0 Blocker`
+- **Anti-Pattern**: Hand-writing nested-quantifier regexes (e.g., `(\s+)+`, `([^<]+)+`, `(.*)+`) or "guessing" which lines are indented code blocks / safe HTML tags for cosmetic convenience.
+- **Why It Happens**: Nested quantifiers freeze the UI/worker for minutes on ~300 crafted characters (ReDoS), and heuristic guesses around HTML/Markdown boundaries reliably open XSS or link-corruption holes.
+- **Safe Primitive**: Use linear non-overlapping tokenizers or real parsers; NEVER guess security boundaries for cosmetic formatting; run a 300-character adversarial timing test (`<50ms`) on every parser/sanitizer.
+- **Mechanical Sensor**: `PY-REGEX-01`, `TS-REGEX-01`, `test_parser_fuzz_invariants.py:assert_no_redos_freeze`.

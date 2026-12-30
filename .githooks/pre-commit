@@ -26,4 +26,7 @@ echo "==> [pre-commit] Hard boundaries, stack freshness, test integrity & P0 saf
 # shellcheck disable=SC2086
 "$PY" harness/checks/ratchet.py --check --only $CHECKERS
 
+echo "==> [pre-commit] Diff discipline & machine Test-Diff Audit"
+"$PY" harness/checks/check_diff_discipline.py --staged
+
 echo "PASS [pre-commit]: Hard boundaries & safety gates green."

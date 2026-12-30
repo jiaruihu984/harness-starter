@@ -14,18 +14,19 @@
 
 ## Inverted Trust Pyramid & Decision Discipline (`.harness/engineering-workflow.md`)
 1. **Path & Architecture Boundaries** (`contracts < primitives < domain < store < features/<x>/{public,internal} < entrypoints`; isolate `*.client.*`/`*.server.*`/`*.pure.*`; rules activate only for paths you actually create).
-2. **Mechanical Sensors** (`pre-commit` blocks P0 safety/boundaries/obsolete stacks fast; `pre-push`/`local-gate`/CI runs full hygiene + tests).
+2. **Live Hooks & Mechanical Sensors** (`.claude/settings.json` runs `danger_guard.mjs` before tool calls, `post_edit_hook.py` immediately after each file edit, and `stop_gate_hook.py` before stopping; `pre-commit` enforces `ratchet.py` + `DIFF-TEST-01`/`DIFF-ASSERT-01`; `local-gate --fast` validates changed files in seconds).
 3. **Review Proof, Not Code** — Never claim done from a green build; attach real command output, tests, or live verification artifacts.
 4. **Engineering Hygiene** — Identify canonical problem variants first; reuse mature open-source before rolling custom infra; match real scale (no 100k-QPS over-engineering, no brittle toy hacks); verify current stable stack (`STACK-OBS-01/02`); isolate parallel writing subagents and keep Author ≠ Reviewer.
 
 ## Progressive Disclosure Map
 - **Workflow & Subagent Rules**: `.harness/engineering-workflow.md` | **24 Steer-by-Name Principles**: `.harness/principles.md`
 - **Cross-Session Memory**: `.harness/memory/project-context.md` | **Ratchet Debt Baseline**: `.harness/ratchet-baseline.json`
-- **Task Playbooks (7)**: `.harness/playbooks/` | **Invariants & Boundaries**: `.harness/invariants.md`, `.harness/boundaries.md`
+- **Task Playbooks (8)**: `.harness/playbooks/` (incl. `multi-slice.md`, `worktree-cleanup.md`) | **Invariants & Boundaries**: `.harness/invariants.md`, `.harness/boundaries.md`
 - **Self-Evolving Pitfalls**: `.harness/pitfalls/01..08`, `.harness/evolution-log.md` | **Strict Configs & Skeletons**: `configs/`, `templates/`
 
 ## Verification & Skills
-- **Pre-push gate**: `.\scripts\local-gate.ps1` (Windows) | `./scripts/local-gate.sh` (Unix)
+- **Fast inner loop**: `.\scripts\local-gate.ps1 -Fast` | `./scripts/local-gate.sh --fast` (**Full pre-push**: drop `-Fast`/`--fast`)
+- **Worktrees**: `.\scripts\worktree.ps1 -Action new|audit|cleanup` | `./scripts/worktree.sh new|audit|cleanup`
 - **Daily 4 skills**: `kickoff` (guided 0→1 idea-to-MVP launch), `playbook` (route multi-step work), `aicr` (pre-PR proof-filtered review), `correct` (graduate any mistake that happens twice).
 - **On-demand toolbox** (`.agents/skills/` & `.claude/skills/`): `new-project`, `create-verification-skill`, `understand`, `sharpen`, `reframe-spec`, `tdd`, `no-comments`, `weed`, `horizontal-sweep`, `blast-radius`, `benchmark-checklist`, `evolve-rule`, `no-prose`.
 - **Hard Ground Rules (Zero-Code-Reading Owner Contract)**:

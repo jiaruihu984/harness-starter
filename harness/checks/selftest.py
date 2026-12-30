@@ -34,6 +34,8 @@ HYG_CHECK = ROOT / "harness" / "checks" / "check_comments_and_hygiene.py"
 STACK_CHECK = ROOT / "harness" / "checks" / "check_stack_freshness.py"
 TEST_INT_CHECK = ROOT / "harness" / "checks" / "check_test_integrity.py"
 RATCHET_CHECK = ROOT / "harness" / "checks" / "ratchet.py"
+DIFF_CHECK = ROOT / "harness" / "checks" / "check_diff_discipline.py"
+POST_EDIT_HOOK = ROOT / "harness" / "checks" / "post_edit_hook.py"
 INT_CHECK = ROOT / "harness" / "checks" / "check_harness_integrity.py"
 
 
@@ -49,9 +51,10 @@ def test_python_rules() -> None:
         bad_store = base / "store" / "bad.py"
         bad_store.write_text(
             "import service.routes\n"
-            "import os, subprocess, requests\n"
+            "import os, subprocess, requests, re\n"
             "from datetime import datetime\n"
             "from pathlib import Path\n\n"
+            "BAD_RE = re.compile(r'(\\s+)+<tag>')\n"
             "def f(pool, path):\n"
             "    with pool.connection() as c:\n"
             "        pass\n"
@@ -77,6 +80,7 @@ def test_python_rules() -> None:
             "[PY-SEC-01]",
             "[PY-NET-01]",
             "[PY-TIME-01]",
+            "[PY-REGEX-01]",
             "[PY-ERR-01]",
             "[PY-FILE-01:BAD-ALLOW]",
         ):
@@ -120,6 +124,7 @@ def test_ts_rules() -> None:
             "  setInterval(() => {}, 1000);\n"
             "  const parsed = JSON.parse(md) as { ok: boolean };\n"
             "  console.log(parsed);\n"
+            "  const redos = /(\\s+)+<img/;\n"
             "  el.outerHTML = 'x'; // harness-allow: TS-XSS-01\n"
             "}\n",
             encoding="utf-8",
@@ -135,6 +140,7 @@ def test_ts_rules() -> None:
             "[TS-ASYNC-01]",
             "[TS-TYPE-01]",
             "[TS-LOG-01]",
+            "[TS-REGEX-01]",
             "[TS-XSS-01:BAD-ALLOW]",
         ):
             assert code in res.stdout, f"Missing expected rule {code} in output:\n{res.stdout}"
@@ -478,6 +484,70 @@ def test_pre_push_refuses_history_rewrites() -> None:
         assert res.returncode == 0, f"Owner override must work:\n{res.stderr}"
 
 
+def test_post_edit_and_diff_discipline() -> None:
+    # 1. post_edit_hook catches bad single-file edit immediately (rc=2), silent on clean file (rc=0)
+    with tempfile.TemporaryDirectory() as tmp:
+        base = Path(tmp)
+        bad_f = base / "bad_edit.py"
+        bad_f.write_text("import os\nos.system('whoami')\n", encoding="utf-8")
+        r_bad = _run([sys.executable, str(POST_EDIT_HOOK), "--file", str(bad_f)])
+        assert r_bad.returncode == 2 and "PY-SEC-01" in r_bad.stderr, f"Expected post_edit_hook rc=2:\n{r_bad.stderr}"
+
+        good_f = base / "good_edit.py"
+        good_f.write_text("import re\nSAFE = re.compile(r'^[a-z0-9_+-]+$')\n", encoding="utf-8")
+        r_ok = _run([sys.executable, str(POST_EDIT_HOOK), "--file", str(good_f)])
+        assert r_ok.returncode == 0, f"Expected post_edit_hook rc=0:\n{r_ok.stderr}"
+
+    # 2. check_diff_discipline catches prod-without-tests (DIFF-TEST-01) & deleted assertions (DIFF-ASSERT-01)
+    with tempfile.TemporaryDirectory() as tmp:
+        repo = Path(tmp)
+        subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.email", "t@example.com"], cwd=repo, check=True)
+        subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+        (repo / "src").mkdir()
+        (repo / "tests").mkdir()
+        (repo / "src" / "core.py").write_text("def add(a, b):\n    return a + b\n", encoding="utf-8")
+        (repo / "tests" / "test_core.py").write_text(
+            "from src.core import add\n\n"
+            "def test_add():\n"
+            "    assert add(1, 2) == 3\n"
+            "    assert add(0, 0) == 0\n",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
+        subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+
+        # Case A: 26 lines of prod code changed with 0 test changes -> DIFF-TEST-01
+        (repo / "src" / "core.py").write_text(
+            "\n".join(f"def fn_{i}(x):\n    return x + {i}" for i in range(13)) + "\n",
+            encoding="utf-8",
+        )
+        r_notest = _run([sys.executable, str(DIFF_CHECK), "--repo", str(repo), "--profile", "standard"])
+        assert r_notest.returncode == 1 and "[DIFF-TEST-01]" in r_notest.stdout, f"Expected DIFF-TEST-01:\n{r_notest.stdout}"
+
+        # Case B: Weakening test assertions -> DIFF-ASSERT-01
+        (repo / "tests" / "test_core.py").write_text(
+            "from src.core import add\n\n"
+            "def test_add():\n"
+            "    assert add(1, 2) == 3\n",
+            encoding="utf-8",
+        )
+        r_weak = _run([sys.executable, str(DIFF_CHECK), "--repo", str(repo), "--profile", "standard"])
+        assert r_weak.returncode == 1 and "[DIFF-ASSERT-01]" in r_weak.stdout, f"Expected DIFF-ASSERT-01:\n{r_weak.stdout}"
+
+        # Case C: Narrow change with strengthened test -> PASS
+        (repo / "tests" / "test_core.py").write_text(
+            "from src.core import add\n\n"
+            "def test_add():\n"
+            "    assert add(1, 2) == 3\n"
+            "    assert add(0, 0) == 0\n"
+            "    assert add(-1, 1) == 0\n",
+            encoding="utf-8",
+        )
+        r_pass = _run([sys.executable, str(DIFF_CHECK), "--repo", str(repo), "--profile", "standard"])
+        assert r_pass.returncode == 0 and "INFO [test-diff-audit]" in r_pass.stdout, f"Expected pass with audit:\n{r_pass.stdout}"
+
+
 def test_clean_skeletons() -> None:
     py_skel = ROOT / "templates" / "python-skeleton" / "src"
     ts_skel = ROOT / "templates" / "ts-skeleton" / "src"
@@ -510,9 +580,10 @@ def main() -> int:
     test_test_change_audit()
     test_danger_guard()
     test_pre_push_refuses_history_rewrites()
+    test_post_edit_and_diff_discipline()
     test_clean_skeletons()
     test_integrity()
-    print("OK [harness-selftest]: all Python, TS, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, test-change, danger-guard, skeleton, and integrity self-tests passed.")
+    print("OK [harness-selftest]: all Python, TS, ReDoS, live-hooks, diff-discipline, path-isolation, comment/hygiene, stack-freshness, test-integrity, ratchet, test-change, danger-guard, skeleton, and integrity self-tests passed.")
     return 0
 
 

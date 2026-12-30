@@ -4,6 +4,8 @@
 !.env.example
 *.pem
 *.key
+.harness/.last-gate-ok
+.worktrees/
 
 # Python
 __pycache__/
