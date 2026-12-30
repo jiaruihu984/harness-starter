@@ -34,17 +34,17 @@ TEMPLATE = """## Live Verdict
 
 def _section(body: str) -> dict[str, str]:
     visible = re.sub(r"<!--.*?(-->|\Z)", "", body.replace("\r\n", "\n"), flags=re.DOTALL)
-    match = re.search(rf"^##\s+{SECTION}\b.*?$(.*?)(?=^##\s|\Z)", visible, re.MULTILINE | re.DOTALL)
-    if not match:
+    sections = re.findall(rf"^##\s+{SECTION}\b.*?$(.*?)(?=^##\s|\Z)", visible, re.MULTILINE | re.DOTALL)
+    if len(sections) != 1:
         return {}
-    pairs = re.findall(r"^[-*] \*\*([^*]+)\*\*:(.*?)(?=^[-*] \*\*|\Z)", match.group(1), re.MULTILINE | re.DOTALL)
+    pairs = re.findall(r"^[-*] \*\*([^*]+)\*\*:(.*?)(?=^[-*] \*\*|\Z)", sections[0], re.MULTILINE | re.DOTALL)
     return {name.strip(): value.strip() for name, value in pairs}
 
 
 def problems_in(body: str, digest: str) -> list[str]:
     fields = _section(body)
     if not fields:
-        return [f"the PR description has no `## {SECTION}` section"]
+        return [f"the PR description must have exactly one `## {SECTION}` section"]
     problems = []
     verdict = fields.get("Verdict", "").strip("` ")
     if verdict not in {"PASS", "PASS+NOTES"}:

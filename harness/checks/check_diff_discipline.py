@@ -31,17 +31,18 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from check_test_changes import is_test_path
 from gate_state import GitError, git, is_product, worktree_tree
 
 CODE_EXTS = (
     ".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte",
     ".go", ".rs", ".java", ".kt", ".swift", ".rb", ".php", ".cs",
 )
-TOOLING_RE = re.compile(r"(^|/)(scripts|verify|docs|examples|migrations|node_modules|dist|build)/|\.config\.\w+$|\.d\.ts$")
+TOOLING_RE = re.compile(r"^(scripts|verify|docs|examples)/|(^|/)(migrations|node_modules|dist|build)/|\.config\.\w+$|\.d\.ts$")
 
-ASSERT_RE = re.compile(r"^(?!\s*(?:#|//|\*|/\*|import\b|from\b)).*(?:\bassert\w*\b|\bexpect\w*\s*[(.!]|\braises\s*\(|\.should\b)")
+ASSERT_RE = re.compile(r"^(?!\s*(?:#|//|\*|/\*|import\b|from\b)).*(?:\b[Aa]ssert\w*\b|\bXCT\w+\s*\(|\bt\.(?:Error|Fatal|Fail)\w*\(|\bexpect\w*\s*[(.!]|\braises\s*\(|\.should\b)")
 TEST_DEF_RE = re.compile(
-    r"^\s*(?:async\s+def\s+test_\w+|def\s+test_\w+|(?:it|test)\s*\(\s*['\"`])"
+    r"^\s*(?:async\s+def\s+test_\w+|def\s+test_\w+|(?:it|test|specify)\s*\(?\s*['\"`]|func\s+[Tt]est\w+|.*(?:@Test\b|\[(?:Fact|Theory|Test|TestMethod)\]|#\[(?:\w+::)?test\]|#expect\())"
 )
 
 
@@ -62,16 +63,7 @@ def _is_test_file(rel: str) -> bool:
     norm = rel.replace("\\", "/")
     if norm.startswith(("harness/checks/test_templates/", "templates/")):
         return False
-    name = Path(norm).name
-    parts = norm.split("/")
-    return (
-        "tests" in parts
-        or "__tests__" in parts
-        or name.startswith("test_")
-        or name.endswith("_test.py")
-        or ".test." in name
-        or ".spec." in name
-    )
+    return is_test_path(norm)
 
 
 def _is_prod_code(rel: str) -> bool:

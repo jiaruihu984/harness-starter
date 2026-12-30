@@ -112,7 +112,7 @@ git config core.hooksPath .githooks
 python3 harness/checks/ratchet.py --record --allow-increase
 ```
 
-Upgrading an older copy of this harness? Run it once more: `useEffect`, raw timers and unlinked comments are now blocked, and the scanned folders grew.
+Upgrading an older copy of this harness? Commit, run bootstrap again with `--upgrade` (`-Upgrade` on Windows), merge the settings it names, then run the command above once more: `useEffect`, raw timers and unlinked comments are now blocked, and the scanned folders grew.
 
 **Teach the gate to run your app.** Product code cannot be pushed until `live_verify.command` in `harness/config.json` launches and checks the real app. Tell your agent to run `/create-verification-skill`.
 

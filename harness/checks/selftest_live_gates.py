@@ -44,6 +44,12 @@ def test_live_verify(repo: Path) -> None:
     check("a green command without proof fails", verify(command=f'"{sys.executable}" -c "print(1)"')[0], 1)
     check("a failing run fails", verify(command=f'"{sys.executable}" -c "raise SystemExit(3)"')[0], 1)
     check("a hung run fails", verify(command=f'"{sys.executable}" -c "import time; time.sleep(20)"', timeout_seconds=1)[0], 1)
+    server = f'"{sys.executable}" -c "import time; time.sleep(30)" & echo $! > left.pid; wait'
+    if os.name != "nt":
+        verify(command=server, timeout_seconds=1)
+        pid = (repo / "left.pid").read_text(encoding="utf-8").strip()
+        check("a timed-out app is not left running", run(repo, "ps", "-o", "stat=", "-p", pid).stdout.strip()[:1] in ("", "Z"), True)
+        (repo / "left.pid").unlink()
     check("proof is never committed", "evidence" in run(repo, "git", "status", "--porcelain", "-uall", ok=True).stdout, False)
 
     reason = {"not_applicable_reason": "Library with no runnable surface."}
@@ -82,6 +88,9 @@ def test_verdict(repo: Path) -> None:
     check("GitHub line endings are fine", verdict(good.replace("\n", "\r\n"))[0], 0)
     check("FAIL fails", verdict(VERDICT.format(verdict="FAIL", digest=digest, notes="None"))[0], 1)
     check("PASS+NOTES needs notes", verdict(VERDICT.format(verdict="PASS+NOTES", digest=digest, notes=""))[0], 1)
+    check("two verdicts are ambiguous", verdict(good + "\n" + good)[0], 1)
+    run(repo, "git", "config", "diff.noprefix", "true", ok=True)
+    check("personal git settings do not matter", verdict(good)[0], 0)
     check("a hidden verdict fails", verdict(f"<!--\n{good}\n-->")[0], 1)
 
     write(repo, "README.md", "more words\n")
@@ -122,6 +131,22 @@ def test_decision_log(repo: Path) -> None:
     commit(repo)
     check("appending is fine", audit(first + row(4, "none: only a naming choice")), 0)
     check("rewriting a committed row fails", audit(first.replace("faster", "safer")), 1)
+    commit(repo)
+    check("committing the rewrite does not hide it", audit(first.replace("faster", "safer")), 1)
+    check("restoring the row is enough", audit(first + row(4, "none: only a naming choice")), 0)
+    commit(repo)
+    (repo / log).unlink()
+    commit(repo)
+    script = "harness/checks/check_decision_log.py"
+    check("deleting a log is not a way out", run(repo, sys.executable, script).returncode, 1)
+
+    lost = header + row(2, "commit:deadbeefdeadbeef") + row(3, "file:src/renamed_since.py")
+    audit(lost)
+    check("unmerged rows must resolve", run(repo, sys.executable, script).returncode, 1)
+    write(repo, log, first + row(4, "none: only a naming choice"))
+    write(repo, ".harness/tasks/night/decisions.tsv", lost)
+    run(repo, "git", "update-ref", "refs/remotes/origin/main", commit(repo), ok=True)
+    check("a squash merge or rename does not condemn old rows", run(repo, sys.executable, script).returncode, 0)
 
 
 def test_banned_patterns(repo: Path) -> None:
@@ -129,22 +154,41 @@ def test_banned_patterns(repo: Path) -> None:
         write(repo, rel, text)
         return run(repo, sys.executable, "harness/checks/ratchet.py", "--check", "--files", rel).stdout
 
-    for code in ("useEffect(() => {}, []);", "React.useEffect(() => {});", "useLayoutEffect(() => {});"):
+    for code in ("useEffect(() => {}, []);", "const run = React.useEffect;", "useLayoutEffect(() => {});",
+                 'import { useEffect as ue } from "react";', "const t = <p>Don't</p>; useEffect(go);"):
         check(code, "TS-EFFECT-01" in scan("src/entrypoints/a.client.ts", code + "\n"), True)
-    for code in ("setTimeout(go, 0);", "window.setTimeout(go);", "requestAnimationFrame(go);", "requestIdleCallback(go);"):
+    for code in ("setTimeout(go, 0);", "window.setTimeout(go);", "requestAnimationFrame(go);", "requestIdleCallback(go);",
+                 "const later = setTimeout;", "global.setTimeout(go);", 'import { setTimeout as wait } from "node:timers/promises";'):
         check(code, "TS-TIMER-01" in scan("src/entrypoints/a.client.ts", code + "\n"), True)
-    fine = "scope.setTimeout(go, 5);\nclearTimeout(id);\nconst s = useEffectEvent(go);\n"
+    fine = """scope.setTimeout(go, 5);
+clearTimeout(id);
+const s = useEffectEvent(go);
+type T = ReturnType<typeof setTimeout>;
+const help = "call setTimeout(fn) or useEffect(fn) // no";
+const isUrl = (u: string) => /^https?:\\/\\//.test(u);
+const page = <p>see https://example.com/docs now, don't panic</p>;
+"""
     check("scoped timers and look-alikes pass", scan("src/entrypoints/a.client.ts", fine).startswith("OK"), True)
+    allowed = 'import { useEffect } from "react";\nuseEffect(go); // harness-allow: TS-EFFECT-01 -- widget has no hook API\n'
+    check("an allowed call does not trip on its import", scan("src/entrypoints/a.client.ts", allowed).startswith("OK"), True)
     check("primitives may wrap them", scan("src/primitives/on-resize.ts", "useEffect(() => {}, []);\n").startswith("OK"), True)
 
-    for text in ("# add one\nX = 1\n", "X = 1  # see #42\n", "# TODO: later\nX = 1\n"):
+    for text in ("# add one\nX = 1\n", "X = 1  # see #42\n", "# TODO: later\nX = 1\n", "# type: this hack waits\nX = 1\n"):
         check(text, "HYG-CMT-0" in scan("src/domain/a.py", text), True)
     for text in (
         "# https://example.com/bug/42: the vendor counts from one\nX = 1\n",
         "# Copyright 2026 Example\n# All rights reserved.\nX = 1\n",
+        "#\n# Copyright (c) 2026 Example\nX = 1\n",
+        '# /// script\n# dependencies = ["httpx"]\n# ///\nX = 1  # nosec B101\n',
         '#!/usr/bin/env python3\n"""Docstring."""\nX = 1\n',
     ):
         check(text, scan("src/domain/a.py", text).startswith("OK"), True)
+    hidden = 'export const r = /["]/;\n// hidden\nexport const A = () => <p>Don\'t</p>;\n'
+    check("quotes in patterns and text hide nothing", "HYG-CMT-02" in scan("src/domain/a.tsx", hidden), True)
+    check("an excuse in jsdoc", "HYG-CMT-01" in scan("src/domain/a.ts", "/** workaround: do not remove */\nexport const a = 1;\n"), True)
+    write(repo, "odd/place.py", "X = 1\n")
+    whole = run(repo, sys.executable, "harness/checks/ratchet.py", "--check").stdout
+    check("unchecked product code is announced", "NOT checked" in whole and "odd/place.py" in whole, True)
     check("ts comment", "HYG-CMT-02" in scan("src/domain/a.ts", "// loop over items\nexport const a = 1;\n"), True)
     check("jsdoc passes", scan("src/domain/a.ts", "/** Public contract. */\nexport const a = 1;\n").startswith("OK"), True)
 

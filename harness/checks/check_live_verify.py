@@ -11,15 +11,17 @@ it exited 0, and it left non-empty proof behind. `/create-verification-skill` wr
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import os
 import re
+import signal
 import subprocess
 import sys
 from pathlib import Path
 
-from gate_state import GitError, find_root, git, is_product
+from gate_state import GitError, find_root, is_product, list_files
 
 EVIDENCE_DIR = ".harness/evidence"
 SKILL_DIR = ".agents/skills"
@@ -29,10 +31,9 @@ MIN_REASON_CHARS = 15
 
 
 def _product_files(root: Path) -> list[str]:
-    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
     source = {".py", ".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue", ".svelte", ".go", ".rs", ".java", ".kt",
               ".swift", ".rb", ".php", ".cs", ".html", ".sql", ".sh"}
-    return [p for p in listed if p and is_product(p) and Path(p).suffix in source and (root / p).is_file()]
+    return [p for p in list_files(root) if is_product(p) and Path(p).suffix in source]
 
 
 def feature_map_problems(root: Path) -> list[str]:
@@ -62,6 +63,15 @@ def _fail(rule: str, message: str, fix: str) -> int:
     return 1
 
 
+def _stop_everything(app: subprocess.Popen[bytes]) -> None:
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(app.pid)], capture_output=True, check=False)
+    else:
+        with contextlib.suppress(ProcessLookupError):
+            os.killpg(app.pid, signal.SIGKILL)
+    app.wait()
+
+
 def _run(root: Path, command: str, timeout: int) -> int:
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     base = root / EVIDENCE_DIR
@@ -72,13 +82,16 @@ def _run(root: Path, command: str, timeout: int) -> int:
     log = base / f"{stamp}.log"
     env = {**os.environ, "HARNESS_EVIDENCE_DIR": str(proof)}
     with log.open("wb") as out:
+        # Its own process group, so a server the command left behind cannot answer for the next version.
+        app = subprocess.Popen(
+            command, shell=True, cwd=root, env=env, start_new_session=True,
+            stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT,
+        )
         try:
-            code = subprocess.run(
-                command, shell=True, cwd=root, env=env, timeout=timeout,
-                stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.STDOUT, check=False,
-            ).returncode
+            code = app.wait(timeout=timeout)
         except subprocess.TimeoutExpired:
             code = -1
+        _stop_everything(app)
     tail = "\n".join(log.read_text(encoding="utf-8", errors="replace").splitlines()[-25:])
     fix = "Fix the app, not the check. If the check itself is stale, use `/maintain-verification-skill`."
     if code != 0:

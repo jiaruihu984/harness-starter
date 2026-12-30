@@ -3,7 +3,8 @@
 
 --fast  sensors, diff discipline, project lint and tests: run before saying "done".
 (full)  adds harness self-tests, test-change disclosure and live verification: run before pushing.
---push  the full gate, skipped when this exact committed code already passed it.
+--push  the full gate for the commits git is about to push. The gate can only run the files on disk, so
+        it refuses when those differ from the pushed code, and is skipped when they already passed.
 
 A pass is recorded for the code state seen at the start, so edits made during the run stay unverified.
 """
@@ -17,9 +18,10 @@ import subprocess
 import sys
 from pathlib import Path
 
-from gate_state import GitError, git, passed_tree, record_pass, worktree_tree
+from gate_state import GitError, changed_paths, git, is_code, passed_tree, record_pass, worktree_tree
 
 ROOT = Path(__file__).resolve().parents[2]
+LOCKFILES = {"uv.lock", "package-lock.json"}
 TS_DIRS = (".", "frontend", "web", "obsidian-plugin")
 # harness/ ships its own self-tests; keep it out of the project's lint and test runs.
 LINT = ["ruff", "check", ".", "--extend-exclude", "harness"]
@@ -100,11 +102,29 @@ def run_gate(fast: bool) -> bool:
     return tests_ran
 
 
+def _require_on_disk(commits: list[str], tree: str) -> None:
+    for commit in commits:
+        if not git(ROOT, "rev-list", "-n1", commit, "--not", "--remotes"):
+            continue
+        differ = [p for p in changed_paths(ROOT, commit, tree) if is_code(p)]
+        if differ:
+            raise GateFailedError(
+                f"the files on disk are not the code being pushed ({commit[:9]}), so testing them proves nothing: "
+                f"{', '.join(differ[:5])}. Check out that branch, and commit or remove what is left over"
+            )
+
+
+def _with_new_lockfiles(tree: str) -> str:
+    """The first test run may create a lockfile. That is part of what passed, unlike an edit made meanwhile."""
+    now = worktree_tree(ROOT)
+    return now if all(Path(p).name in LOCKFILES for p in changed_paths(ROOT, tree, now)) else tree
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Local verification gate.")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--fast", action="store_true")
-    mode.add_argument("--push", action="store_true")
+    mode.add_argument("--push", nargs="*", metavar="COMMIT", help="Used by .githooks/pre-push.")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -114,11 +134,13 @@ def main() -> int:
         os.environ.pop(name, None)
     try:
         tree = worktree_tree(ROOT)
-        if args.push and passed_tree(ROOT, "full") == tree == git(ROOT, "rev-parse", "HEAD^{tree}"):
+        if args.push:
+            _require_on_disk(args.push, tree)
+        if args.push is not None and passed_tree(ROOT, "full") == tree:
             print("OK [local-gate]: this exact code already passed the full gate; not running it again.")
             return 0
         tests_ran = run_gate(args.fast)
-        record_pass(ROOT, tree, level)
+        record_pass(ROOT, _with_new_lockfiles(tree), level)
     except (GateFailedError, GitError) as exc:
         print(f"\nFAIL [local-gate]: {exc}")
         return 1

@@ -3,6 +3,7 @@
 .SYNOPSIS
   Install harness-starter non-destructively into an existing or new repository.
   Existing files are preserved unless -Force is specified.
+  -Upgrade replaces the harness's own code and keeps your settings, map, memory and rules. Commit first.
   Optional -Scaffold python|ts|fullstack materializes self-explaining directory skeletons + strict lint configs.
 #>
 param(
@@ -10,6 +11,7 @@ param(
     [string]$Target,
     [ValidateSet("none", "python", "ts", "fullstack")]
     [string]$Scaffold = "none",
+    [switch]$Upgrade,
     [switch]$Force
 )
 Set-StrictMode -Version Latest
@@ -44,10 +46,19 @@ $items = @(
 
 $copied = 0
 $skipped = 0
+$outdated = 0
+
+# Code the harness owns, as opposed to settings and knowledge that belong to the project.
+function Test-Machinery([string]$rel) {
+    $path = $rel -replace '\\', '/'
+    return ($path -ne 'harness/config.json') -and
+        ($path -match '^(harness|\.githooks|scripts|\.agents/skills|\.claude/skills|\.github/workflows|\.harness/playbooks|\.harness/templates)/')
+}
 
 function Copy-FileSafe([string]$srcFile, [string]$dstRel) {
     $dst = Join-Path $dstRoot $dstRel
-    if ((Test-Path $dst) -and -not $Force) {
+    if ((Test-Path $dst) -and -not $Force -and -not ($Upgrade -and (Test-Machinery $dstRel))) {
+        if ((Test-Machinery $dstRel) -and (Get-FileHash $srcFile).Hash -ne (Get-FileHash $dst).Hash) { $script:outdated++ }
         Write-Host "  [skip] $dstRel (already exists; pass -Force to overwrite)" -ForegroundColor Yellow
         $script:skipped++
         return
@@ -107,6 +118,15 @@ $settingsText = Get-Content -Raw (Join-Path $dstRoot ".claude/settings.json")
 if (-not ($settingsText.Contains("danger_guard.mjs") -and $settingsText.Contains("stop_gate_hook.py"))) {
     Write-Host "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active." -ForegroundColor Yellow
     Write-Host "           Merge 'permissions.deny' and every 'hooks' entry from $srcRoot/.claude/settings.json into it." -ForegroundColor Yellow
+}
+
+if ($outdated -gt 0) {
+    Write-Host "  [ACTION] $outdated harness file(s) differ from this version and were kept, so the OLD gates are still active." -ForegroundColor Yellow
+    Write-Host "           Commit your work, then run this again with -Upgrade." -ForegroundColor Yellow
+}
+if ($Upgrade) {
+    Write-Host "  [ACTION] Settings were kept. Merge what is new in $srcRoot/harness/config.json (scanned roots, live_verify, allowed_paths)" -ForegroundColor Yellow
+    Write-Host "           and in AGENTS.md and CLAUDE.md, then accept old violations once: python harness/checks/ratchet.py --record --allow-increase" -ForegroundColor Yellow
 }
 
 Write-Host "`nDone: $copied file(s) copied, $skipped skipped." -ForegroundColor Cyan

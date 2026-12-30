@@ -27,12 +27,14 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 
 from check_test_changes import is_test_path
+from gate_state import GitError, is_product, list_files
 
 VIOLATION_LINE_RE = re.compile(r"^\s{2}(.+?):(\d+)\s+\[([A-Z0-9:-]+)\]\s+")
 FAIL_BANNER_RE = re.compile(r"^FAIL \[[^\]]+\]: (\d+) violation", re.MULTILINE)
 CHECKERS = ("architecture", "hygiene", "stack", "test_integrity", "python", "typescript")
 PY_EXTS = {".py"}
 TS_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
+UNCHECKED_EXTS = {".vue", ".svelte"}
 MANIFESTS = {"package.json", "pyproject.toml", "requirements.txt"}
 TEST_ROOTS = ["tests", "src", "web", "frontend", "packages"]
 
@@ -145,6 +147,21 @@ def scan_files(cwd: Path, files: list[str], cfg: dict) -> dict[str, CheckerResul
     return results
 
 
+def uncovered_files(cwd: Path, cfg: dict) -> list[str]:
+    """Product code no pattern checker looks at, so a ban on it would only seem to be active."""
+    roots = [r.rstrip("/") + "/" for r in cfg.get("hygiene", {}).get("roots", [])]
+    try:
+        files = list_files(cwd)
+    except GitError:
+        return []
+    return [
+        f for f in files
+        if PurePosixPath(f).suffix in PY_EXTS | TS_EXTS | UNCHECKED_EXTS and is_product(f) and not is_test_path(f)
+        and not re.search(r"^(scripts|verify|docs|examples)/|\.config\.\w+$", f)
+        and (PurePosixPath(f).suffix in UNCHECKED_EXTS or not f.startswith(tuple(roots)))
+    ]
+
+
 def compare_against_baseline(
     current: dict[str, dict[str, int]],
     baseline: dict[str, dict[str, int]],
@@ -242,6 +259,12 @@ def main(argv: list[str] | None = None) -> int:
         for item in improvements:
             print(f"  - {item}")
         print()
+
+    if not (args.files or args.only or args.roots):
+        missed = uncovered_files(cwd, json.loads(Path("harness/config.json").read_text(encoding="utf-8")))
+        if missed:
+            print(f"WARN [ratchet]: {len(missed)} product code file(s) are NOT checked for banned patterns: {', '.join(missed[:5])}")
+            print("  Add their folder to every `roots` list in harness/config.json. `.vue` and `.svelte` files cannot be checked yet.\n")
 
     if regressions:
         print(f"FAIL [ratchet]: {len(regressions)} new violation(s) exceed baseline:")

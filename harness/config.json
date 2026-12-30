@@ -31,18 +31,8 @@
     }
   },
   "hygiene": {
-    "roots": ["src", "web/src", "frontend/src", "obsidian-plugin/src", "packages", "app", "pages", "components", "lib", "server"],
-    "ignore_globs": [
-      "**/__pycache__/**",
-      "**/.venv/**",
-      "**/node_modules/**",
-      "**/dist/**",
-      "**/build/**",
-      "**/migrations/**",
-      "**/tests/**",
-      "**/*.test.*",
-      "**/*.spec.*"
-    ],
+    "roots": ["src", "app", "apps", "pages", "components", "lib", "server", "api", "backend", "packages", "web", "frontend", "obsidian-plugin"],
+    "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/node_modules/**", "**/dist/**", "**/build/**", "**/migrations/**", "**/tests/**", "**/*.test.*", "**/*.spec.*", "**/test/**", "**/__tests__/**", "**/e2e/**", "**/test_*.py", "**/conftest.py"],
     "require_allow_expiry": false,
     "strict_require_allow_expiry": true,
     "commented_code_streak": 3,
@@ -62,8 +52,8 @@
     "strict_max_lines": 800
   },
   "python": {
-    "roots": ["src", "scripts", "app", "server", "lib"],
-    "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/migrations/**", "**/tests/**"],
+    "roots": ["src", "scripts", "app", "apps", "pages", "components", "lib", "server", "api", "backend", "packages", "web", "frontend", "obsidian-plugin"],
+    "ignore_globs": ["**/__pycache__/**", "**/.venv/**", "**/node_modules/**", "**/migrations/**", "**/tests/**", "**/test/**", "**/test_*.py", "**/conftest.py"],
     "allowed_paths": {
       "PY-DB-01": ["primitives/pinned_db.py", "store/pinned.py", "store/db.py", "store/locks.py"],
       "PY-FILE-01": ["primitives/atomic_io.py", "store/atomic_io.py", "file_lock.py", "scripts/bootstrap"],
@@ -87,8 +77,8 @@
     ]
   },
   "typescript": {
-    "roots": ["frontend/src", "web/src", "obsidian-plugin/src", "packages", "src", "app", "pages", "components", "lib", "server"],
-    "ignore_globs": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts"],
+    "roots": ["src", "app", "apps", "pages", "components", "lib", "server", "api", "backend", "packages", "web", "frontend", "obsidian-plugin"],
+    "ignore_globs": ["**/node_modules/**", "**/dist/**", "**/build/**", "**/*.test.ts", "**/*.test.tsx", "**/*.spec.ts", "**/tests/**", "**/test/**", "**/__tests__/**", "**/e2e/**", "**/*.spec.tsx"],
     "allowed_paths": {
       "TS-XSS-01": ["primitives/safe-markdown.ts", "safe-markdown.ts", "sanitize.ts"],
       "TS-XSS-02": ["primitives/safe-markdown.ts", "safe-markdown.ts"],

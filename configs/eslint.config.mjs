@@ -42,7 +42,7 @@ export default tseslint.config(
           message: "new Function() is banned (TS-XSS-01).",
         },
         {
-          selector: "CallExpression[callee.name=/^use(Layout|Insertion)?Effect$/], CallExpression[callee.property.name=/^use(Layout|Insertion)?Effect$/]",
+          selector: "Identifier[name=/^use(Layout|Insertion)?Effect$/]",
           message: "useEffect is banned in product code (TS-EFFECT-01). Compute during render, use the event handler, or a named hook in primitives/.",
         },
         {

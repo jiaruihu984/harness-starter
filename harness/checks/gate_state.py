@@ -14,8 +14,10 @@ import subprocess
 import tempfile
 from pathlib import Path, PurePosixPath
 
-NOT_CODE_SUFFIXES = {".md", ".mdx", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".pdf"}
+NOT_CODE_SUFFIXES = {".md", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".pdf"}
 NOT_CODE_DIRS = {".harness", ".agents", ".cursor"}
+GENERATED_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".worktrees", "node_modules"}
+BASELINE = ".harness/ratchet-baseline.json"
 HARNESS_DIRS = (".claude/", ".githooks/", ".github/", "configs/", "harness/", "templates/")
 HARNESS_FILES = {
     ".gitignore", "scripts/bootstrap.ps1", "scripts/bootstrap.sh", "scripts/local-gate.ps1",
@@ -29,7 +31,9 @@ class GitError(RuntimeError):
 
 
 def git(root: Path, *args: str, env: dict[str, str] | None = None) -> str:
-    cmd = ["git", "-c", "core.quotePath=false", *args]
+    # Fixed settings, so that one person's git configuration cannot change a diff or its digest.
+    fixed = ("core.quotePath=false", "diff.noprefix=false", "diff.mnemonicPrefix=false", "diff.orderFile=/dev/null")
+    cmd = ["git", *(part for setting in fixed for part in ("-c", setting)), *args]
     try:
         proc = subprocess.run(cmd, cwd=root, env=env, capture_output=True, check=False)
     except OSError as exc:
@@ -48,8 +52,12 @@ def find_root(start: Path) -> Path:
 
 
 def is_code(path: str) -> bool:
-    """Everything that can change behavior; only prose, media and agent notes are excluded."""
+    """Everything that can change behavior or loosen a gate; only prose, media and generated files are excluded."""
     pure = PurePosixPath(path)
+    if path == BASELINE:
+        return True
+    if GENERATED_DIRS & set(pure.parts):
+        return False
     return pure.suffix.lower() not in NOT_CODE_SUFFIXES and pure.parts[0] not in NOT_CODE_DIRS
 
 
@@ -68,8 +76,14 @@ def worktree_tree(root: Path) -> str:
         env = {**os.environ, "GIT_INDEX_FILE": str(scratch)}
         # Secrets must not be copied into git objects even when .gitignore forgot them.
         skip = [f":(exclude,glob)**/.env{end}" for end in SECRET_ENV_SUFFIXES]
+        skip += [f":(exclude,glob)**/{name}/**" for name in sorted(GENERATED_DIRS)]
         git(root, "add", "-A", "--", ".", *skip, env=env)
         return git(root, "write-tree", env=env)
+
+
+def list_files(root: Path) -> list[str]:
+    listed = git(root, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0")
+    return sorted({p for p in listed if p and (root / p).is_file()})
 
 
 def changed_paths(root: Path, old: str, new: str) -> list[str]:

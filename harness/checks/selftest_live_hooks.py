@@ -129,8 +129,49 @@ def test_diff_discipline(repo: Path) -> None:
     check("an unreadable diff is an error, not a pass", audit("--base", "no-such-ref")[0], 2)
 
 
+def test_tests_in_other_languages(repo: Path) -> None:
+    cases = {
+        "pkg/cart_test.go": 'func TestTotal(t *testing.T) {\n  if Total() != 6 { t.Fatal("bad") }\n}\n',
+        "src/test/java/ATest.java": "class ATest { @Test void a() { assertEquals(1, A.f()); } }\n",
+        "spec/a_spec.rb": 'it "adds" do\n  expect(f).to eq 1\nend\n',
+        "src/ATests.cs": "class ATests { [Fact] public void A() { Assert.Equal(1, F()); } }\n",
+        "Tests/ATests.swift": "func testA() { XCTAssertEqual(1, f()) }\n",
+        "test/a.js": 'it("adds", () => { assert.equal(f(), 1); });\n',
+        "e2e/login.ts": 'test("login", async ({ page }) => { await expect(page).toHaveURL("/"); });\n',
+    }
+    audit = (sys.executable, "harness/checks/check_diff_discipline.py")
+    write(repo, "src/scripts/pay.py", "".join(f"V{i} = {i}\n" for i in range(40)))
+    check("src/scripts is product code", run(repo, *audit).returncode, 1)
+    for rel, text in cases.items():
+        write(repo, rel, text)
+        check(rel, run(repo, *audit).returncode, 0)
+        (repo / rel).unlink()
+
+
+def test_push(repo: Path) -> None:
+    for name in ("selftest.py", "check_harness_integrity.py"):
+        write(repo, f"harness/checks/{name}", "")
+    config = repo / "harness/config.json"
+    config.write_text(config.read_text(encoding="utf-8").replace('"not_applicable_reason": ""', '"not_applicable_reason": "Fixture, nothing to launch."'), encoding="utf-8")
+    good = commit(repo)
+    write(repo, "src/app.py", SHELL_BUG)
+    bad = commit(repo)
+
+    def push(*commits: str) -> tuple[int, str]:
+        res = run(repo, sys.executable, "harness/checks/gate.py", "--push", *commits)
+        return res.returncode, res.stdout
+
+    write(repo, "src/app.py", "SAFE = 1\n")
+    code, out = push(bad)
+    check("an uncommitted fix does not vouch for the commit", (code, "not the code being pushed" in out), (1, True))
+    run(repo, "git", "checkout", "-q", "--detach", "--force", good, ok=True)
+    check("the commit on disk passes", push(good)[0], 0)
+    check("a passed state is not run again", "already passed" in push(good)[1], True)
+    check("another branch is not covered by it", push(bad)[0], 1)
+
+
 def main() -> int:
-    for test in (test_post_edit, test_stop, test_diff_discipline):
+    for test in (test_post_edit, test_stop, test_diff_discipline, test_tests_in_other_languages, test_push):
         with tempfile.TemporaryDirectory() as tmp:
             test(make_repo(Path(tmp).resolve()))
     print("OK [selftest-live-hooks]")
