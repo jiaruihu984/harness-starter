@@ -63,7 +63,7 @@ LLM training data lags reality. Never blindly default to outdated frameworks, AP
 Use subagents deliberately to improve quality and protect context—never recklessly:
 1. **When to spawn subagents**:
    - **Read-only bulk exploration** (tracing large subsystems, reading logs/docs across many files) → keeps the main context clean (*Guard the Context Window*).
-   - **Independent verification & review** (`/aicr`, `/no-comments`, adversarial testing) → **Author ≠ Reviewer**; never grade your own edits in the same biased context when a fresh subagent is available.
+   - **Independent verification & review** (`/verify-change`, `/no-comments`, adversarial testing) → **Author ≠ Verifier**; never grade your own edits in the same biased context when a fresh subagent is available.
    - **Parallel independent slices (`/swarm`)** or **competing high-stakes designs (`/arena`)**.
    - **Do NOT spawn subagents** for trivial 1–2 file lookups or tiny direct edits.
 2. **Physical Isolation Before Parallelism** (*Separate Before Serializing Shared State*):
@@ -82,7 +82,7 @@ Use subagents deliberately to improve quality and protect context—never reckle
 
 Assume the human owner does NOT read diffs line-by-line and trusts test results at face value:
 1. **Never cheat tests green**: When a test fails, assume the product code is wrong. NEVER weaken assertions, delete failing tests, add unlinked `@pytest.mark.skip` / `it.skip` (`TEST-CHEAT-01`), write tautologies like `assert True` (`TEST-CHEAT-02`), or mock out the buggy core module just to pass CI.
-2. **Mandatory Test-Diff Disclosure**: If an existing test genuinely contradicts a newly approved requirement, you MAY update it, but your final report / PR summary MUST surface a dedicated **Test Integrity Audit** section at the top listing every modified, weakened, skipped, or deleted test and why. Any undisclosed test weakening is a **P0 `BLOCK`** in `/aicr`.
+2. **Mandatory Test-Diff Disclosure**: If an existing test genuinely contradicts a newly approved requirement, you MAY update it, but your final report / PR summary MUST surface a dedicated **Test Integrity Audit** section at the top listing every modified, weakened, skipped, or deleted test and why. CI refuses undisclosed test changes (`TEST-CHEAT-03`).
 
 ---
 

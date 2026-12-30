@@ -11,21 +11,32 @@ Implements @poteto's 2-step legacy cleanup sequence:
 This is the single entry point the git hooks, local-gate, and CI use to run the sensors.
 An empty baseline means zero tolerance. Advisory WARN notices are printed but never counted.
 
+`--files` limits a check to those files, as far as each checker is configured to scan them.
+
 Exit codes: 0 = no new debt, 1 = new debt, 2 = a checker crashed (never treated as clean).
 """
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import subprocess
 import sys
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePosixPath
+
+from check_test_changes import is_test_path
+from gate_state import GitError, is_product, list_files
 
 VIOLATION_LINE_RE = re.compile(r"^\s{2}(.+?):(\d+)\s+\[([A-Z0-9:-]+)\]\s+")
 FAIL_BANNER_RE = re.compile(r"^FAIL \[[^\]]+\]: (\d+) violation", re.MULTILINE)
 CHECKERS = ("architecture", "hygiene", "stack", "test_integrity", "python", "typescript")
+PY_EXTS = {".py"}
+TS_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
+UNCHECKED_EXTS = {".vue", ".svelte"}
+MANIFESTS = {"package.json", "pyproject.toml", "requirements.txt"}
+TEST_ROOTS = ["tests", "src", "web", "frontend", "packages"]
 
 
 class CheckerCrashError(RuntimeError):
@@ -103,6 +114,54 @@ def scan_all(
     }
 
 
+def scan_files(cwd: Path, files: list[str], cfg: dict) -> dict[str, CheckerResult]:
+    """Run each checker on just the files its own configuration covers."""
+
+    def covered(section: str, exts: set[str], default_roots: list[str]) -> list[str]:
+        part = cfg.get(section, {})
+        roots = part.get("roots", default_roots)
+        return [
+            f for f in files
+            if PurePosixPath(f).suffix in exts
+            and any(f == r or f.startswith(f"{r.rstrip('/')}/") for r in roots)
+            and not any(fnmatch.fnmatch(f"/{f}", pat.replace("**/", "*/")) for pat in part.get("ignore_globs", []))
+        ]
+
+    python_files = covered("python", PY_EXTS, ["src", "scripts"])
+    scopes = {
+        "architecture": covered("architecture", PY_EXTS | TS_EXTS, []),
+        "hygiene": covered("hygiene", PY_EXTS | TS_EXTS, []),
+        "stack": python_files,
+        "test_integrity": [f for f in covered("test_integrity", PY_EXTS | TS_EXTS, TEST_ROOTS) if is_test_path(f)],
+        "python": python_files,
+        "typescript": covered("typescript", TS_EXTS, []),
+    }
+    results = {
+        name: _run_checker(name, _default_commands(scope, None)[name], cwd)
+        for name, scope in scopes.items() if scope
+    }
+    if any(PurePosixPath(f).name in MANIFESTS for f in files):
+        found = _run_checker("stack", _default_commands(None, None)["stack"], cwd)
+        found.details = {key: blocks for key, blocks in found.details.items() if key.split("::")[0] in files}
+        results["stack"] = found
+    return results
+
+
+def uncovered_files(cwd: Path, cfg: dict) -> list[str]:
+    """Product code no pattern checker looks at, so a ban on it would only seem to be active."""
+    roots = [r.rstrip("/") + "/" for r in cfg.get("hygiene", {}).get("roots", [])]
+    try:
+        files = list_files(cwd)
+    except GitError:
+        return []
+    return [
+        f for f in files
+        if PurePosixPath(f).suffix in PY_EXTS | TS_EXTS | UNCHECKED_EXTS and is_product(f) and not is_test_path(f)
+        and not re.search(r"^(scripts|verify|docs|examples)/|\.config\.\w+$", f)
+        and (PurePosixPath(f).suffix in UNCHECKED_EXTS or not f.startswith(tuple(roots)))
+    ]
+
+
 def compare_against_baseline(
     current: dict[str, dict[str, int]],
     baseline: dict[str, dict[str, int]],
@@ -135,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:
         help="Path to ratchet baseline JSON file.",
     )
     parser.add_argument("--roots", nargs="*", help="Optional override roots for scanning.")
+    parser.add_argument("--files", nargs="+", help="With --check, look only at these repo-relative files.")
     parser.add_argument("--profile", choices=["lean", "standard", "strict"], help="Optional override profile.")
     parser.add_argument("--only", nargs="+", choices=CHECKERS, help="With --check, run just these checkers.")
     parser.add_argument(
@@ -145,11 +205,17 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.record and args.only:
         parser.error("--record always scans every checker; drop --only.")
+    if args.files and (args.record or args.only or args.roots):
+        parser.error("--files only works with a plain --check.")
 
     cwd = Path.cwd()
     baseline_path = Path(args.baseline)
     try:
-        results = scan_all(cwd, args.roots, args.profile, args.only)
+        if args.files:
+            cfg = json.loads(Path("harness/config.json").read_text(encoding="utf-8"))
+            results = scan_files(cwd, args.files, cfg)
+        else:
+            results = scan_all(cwd, args.roots, args.profile, args.only)
     except CheckerCrashError as exc:
         print(f"ERROR [ratchet]: {exc}\nNo verdict is possible until this checker runs cleanly.")
         return 2
@@ -161,6 +227,11 @@ def main(argv: list[str] | None = None) -> int:
         else {}
     )
     baseline = {name: counts for name, counts in baseline.items() if name in results}
+    if args.files:
+        baseline = {
+            name: {key: n for key, n in counts.items() if key.split("::")[0] in args.files}
+            for name, counts in baseline.items()
+        }
     regressions, improvements = compare_against_baseline(current, baseline)
 
     if args.record:
@@ -188,6 +259,12 @@ def main(argv: list[str] | None = None) -> int:
         for item in improvements:
             print(f"  - {item}")
         print()
+
+    if not (args.files or args.only or args.roots):
+        missed = uncovered_files(cwd, json.loads(Path("harness/config.json").read_text(encoding="utf-8")))
+        if missed:
+            print(f"WARN [ratchet]: {len(missed)} product code file(s) are NOT checked for banned patterns: {', '.join(missed[:5])}")
+            print("  Add their folder to every `roots` list in harness/config.json. `.vue` and `.svelte` files cannot be checked yet.\n")
 
     if regressions:
         print(f"FAIL [ratchet]: {len(regressions)} new violation(s) exceed baseline:")

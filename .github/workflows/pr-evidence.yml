@@ -1,6 +1,6 @@
-name: PR Evidence Gate (Description & Test-Change Audit)
+name: PR Evidence Gate (Description, Tests & Independent Verdict)
 
-# Separate from ci-gate so that editing the PR description re-runs only these two checks.
+# Separate from ci-gate so that editing the PR description re-runs only these checks.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -11,6 +11,10 @@ concurrency:
 
 permissions:
   contents: read
+
+env:
+  PR_BODY: ${{ github.event.pull_request.body }}
+  BASE_SHA: ${{ github.event.pull_request.base.sha }}
 
 jobs:
   test-change-audit:
@@ -24,40 +28,35 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Require a reason for every changed, removed, or disabled test
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      - name: Fetch the base branch's checkers, so a PR cannot loosen the rules that judge it
         run: |
-          # Prefer the base branch's checker so a PR cannot loosen the rule that judges it.
-          checker="$RUNNER_TEMP/check_test_changes.py"
-          git show "$BASE_SHA:harness/checks/check_test_changes.py" > "$checker" 2>/dev/null \
-            || cp harness/checks/check_test_changes.py "$checker"
-          python "$checker" --base "$BASE_SHA" --require-disclosure
+          mkdir -p "$RUNNER_TEMP/checks"
+          for name in gate_state check_test_changes check_diff_discipline; do
+            git show "$BASE_SHA:harness/checks/$name.py" > "$RUNNER_TEMP/checks/$name.py" 2>/dev/null \
+              || cp "harness/checks/$name.py" "$RUNNER_TEMP/checks/$name.py"
+          done
+      - name: Require a reason for every changed, removed, or disabled test
+        run: python "$RUNNER_TEMP/checks/check_test_changes.py" --base "$BASE_SHA" --require-disclosure
+      - name: Require a test, or a stated reason, for every behavior change
+        if: always()
+        run: python "$RUNNER_TEMP/checks/check_diff_discipline.py" --base "$BASE_SHA"
 
-  pr-evidence-gate:
-    name: PR Proof & Local AICR Check
+  live-verdict:
+    name: Independent Live Verdict
     runs-on: ubuntu-latest
     steps:
-      - name: Verify PR includes Local AICR Verdict & Verification Proof
-        env:
-          PR_BODY: ${{ github.event.pull_request.body }}
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Require a passing verdict for exactly this code from an agent that did not write it
         run: |
-          python3 - <<'PY'
-          import os, re, sys
-          body = os.environ.get("PR_BODY") or ""
-          missing = []
-          if "AICR Verdict" not in body or not re.search(r"\b(APPROVE|PASS)\b", body):
-              missing.append("Local AICR Verdict (`APPROVE`)")
-          if "AICR Score" not in body or re.search(r"AICR Score.*__/100", body):
-              missing.append("Filled Local AICR Score (replace `__/100`)")
-          if "Empirical Verification Evidence" not in body:
-              missing.append("Empirical Verification Evidence section")
-          if missing:
-              print("FAIL [pr-evidence-gate]: Missing required MR acceptance fields:")
-              for item in missing:
-                  print(f"  - {item}")
-              print("\nRun `/aicr` and `scripts/local-gate.{ps1,sh}` locally, then update the PR description.")
-              sys.exit(1)
-          print("OK [pr-evidence-gate]: PR carries Local AICR Verdict, Score, and Verification Proof.")
-          PY
+          mkdir -p "$RUNNER_TEMP/checks"
+          for name in gate_state check_live_verdict; do
+            git show "$BASE_SHA:harness/checks/$name.py" > "$RUNNER_TEMP/checks/$name.py" 2>/dev/null \
+              || cp "harness/checks/$name.py" "$RUNNER_TEMP/checks/$name.py"
+          done
+          python "$RUNNER_TEMP/checks/check_live_verdict.py" --base "$BASE_SHA" --check

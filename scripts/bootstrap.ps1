@@ -3,6 +3,7 @@
 .SYNOPSIS
   Install harness-starter non-destructively into an existing or new repository.
   Existing files are preserved unless -Force is specified.
+  -Upgrade replaces the harness's own code and keeps your settings, map, memory and rules. Commit first.
   Optional -Scaffold python|ts|fullstack materializes self-explaining directory skeletons + strict lint configs.
 #>
 param(
@@ -10,6 +11,7 @@ param(
     [string]$Target,
     [ValidateSet("none", "python", "ts", "fullstack")]
     [string]$Scaffold = "none",
+    [switch]$Upgrade,
     [switch]$Force
 )
 Set-StrictMode -Version Latest
@@ -38,15 +40,25 @@ $items = @(
     ".github/CODEOWNERS",
     ".github/PULL_REQUEST_TEMPLATE.md",
     ".github/workflows/ci-gate.yml",
+    ".github/workflows/live-verify.yml",
     ".github/workflows/pr-evidence.yml"
 )
 
 $copied = 0
 $skipped = 0
+$outdated = 0
+
+# Code the harness owns, as opposed to settings and knowledge that belong to the project.
+function Test-Machinery([string]$rel) {
+    $path = $rel -replace '\\', '/'
+    return ($path -ne 'harness/config.json') -and
+        ($path -match '^(harness|\.githooks|scripts|\.agents/skills|\.claude/skills|\.github/workflows|\.harness/playbooks|\.harness/templates)/')
+}
 
 function Copy-FileSafe([string]$srcFile, [string]$dstRel) {
     $dst = Join-Path $dstRoot $dstRel
-    if ((Test-Path $dst) -and -not $Force) {
+    if ((Test-Path $dst) -and -not $Force -and -not ($Upgrade -and (Test-Machinery $dstRel))) {
+        if ((Test-Machinery $dstRel) -and (Get-FileHash $srcFile).Hash -ne (Get-FileHash $dst).Hash) { $script:outdated++ }
         Write-Host "  [skip] $dstRel (already exists; pass -Force to overwrite)" -ForegroundColor Yellow
         $script:skipped++
         return
@@ -63,7 +75,7 @@ function Copy-TreeSafe([string]$srcBase, [string]$dstPrefix = "") {
         Get-ChildItem -Path $srcBase -Recurse -File | Where-Object {
             $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and
             $_.Extension -ne '.pyc' -and
-            $_.Name -ne '.last-gate-ok'
+            $_.FullName -notmatch '[\\/]\.harness[\\/]evidence[\\/]'
         } | ForEach-Object {
             $subRel = $_.FullName.Substring($srcBase.Length + 1)
             $dstRel = if ($dstPrefix) { Join-Path $dstPrefix $subRel } else { $subRel }
@@ -102,9 +114,23 @@ if (Test-Path (Join-Path $dstRoot ".git")) {
     Write-Host "  [hook] Activated git core.hooksPath = .githooks" -ForegroundColor Cyan
 }
 
-if (-not (Select-String -Path (Join-Path $dstRoot ".claude/settings.json") -Pattern "danger_guard.mjs" -SimpleMatch -Quiet)) {
-    Write-Host "  [ACTION] .claude/settings.json already existed, so the dangerous-command guard is NOT active." -ForegroundColor Yellow
-    Write-Host "           Merge 'permissions.deny' and 'hooks.PreToolUse' from $srcRoot/.claude/settings.json into it." -ForegroundColor Yellow
+if ($Upgrade) {
+    python (Join-Path $srcRoot "harness/checks/merge_hooks.py") (Join-Path $srcRoot ".claude/settings.json") (Join-Path $dstRoot ".claude/settings.json")
+}
+
+$settingsText = Get-Content -Raw (Join-Path $dstRoot ".claude/settings.json")
+if (-not ($settingsText.Contains("danger_guard.mjs") -and $settingsText.Contains("stop_gate_hook.py"))) {
+    Write-Host "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active." -ForegroundColor Yellow
+    Write-Host "           Merge 'permissions.deny' and every 'hooks' entry from $srcRoot/.claude/settings.json into it." -ForegroundColor Yellow
+}
+
+if ($outdated -gt 0) {
+    Write-Host "  [ACTION] $outdated harness file(s) differ from this version and were kept, so the OLD gates are still active." -ForegroundColor Yellow
+    Write-Host "           Commit your work, then run this again with -Upgrade." -ForegroundColor Yellow
+}
+if ($Upgrade) {
+    Write-Host "  [ACTION] Settings were kept. Merge what is new in $srcRoot/harness/config.json (scanned roots, live_verify, allowed_paths)" -ForegroundColor Yellow
+    Write-Host "           and in AGENTS.md and CLAUDE.md, then accept old violations once: python harness/checks/ratchet.py --record --allow-increase" -ForegroundColor Yellow
 }
 
 Write-Host "`nDone: $copied file(s) copied, $skipped skipped." -ForegroundColor Cyan
@@ -113,5 +139,6 @@ Write-Host "  1. Edit harness/config.json (set your source roots & layer rules).
 Write-Host "  2. Edit .github/CODEOWNERS (assign module owners)."
 Write-Host "  3. TS scaffold only: cd web; npm install."
 Write-Host "  4. Existing codebase only: python harness/checks/ratchet.py --record --allow-increase (accept current debt once)."
-Write-Host "  5. Run .\scripts\local-gate.ps1 to verify everything is green."
-Write-Host "  6. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."
+Write-Host "  5. Run /create-verification-skill so the gate can launch the app (product code cannot be pushed without it)."
+Write-Host "  6. Run .\scripts\local-gate.ps1 to verify everything is green."
+Write-Host "  7. Run /new-project on Day 1 to add stack-specific lints and generate verify-<app>."

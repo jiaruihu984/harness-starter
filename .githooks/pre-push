@@ -6,25 +6,27 @@ REPO_ROOT="$(git rev-parse --show-toplevel)"
 cd "$REPO_ROOT"
 
 # Git feeds one line per pushed ref: <local ref> <local oid> <remote ref> <remote oid>.
-if [ "${HARNESS_ALLOW_FORCE_PUSH:-0}" != "1" ]; then
-  while read -r _local_ref local_oid remote_ref remote_oid; do
-    case "$remote_oid" in *[!0]*) ;; *) continue ;; esac
-    case "$local_oid" in
-      *[!0]*)
-        if git merge-base --is-ancestor "$remote_oid" "$local_oid" 2>/dev/null; then continue; fi
-        what="overwrite commits on"
-        ;;
-      *) what="delete" ;;
-    esac
-    echo "BLOCKED [pre-push]: this push would $what $remote_ref." >&2
-    echo "Agents: fetch and merge the remote branch instead; never override this yourself." >&2
-    echo "Owner only, from your own terminal: HARNESS_ALLOW_FORCE_PUSH=1 git push ..." >&2
-    exit 1
-  done
-fi
+pushed=""
+while read -r _local_ref local_oid remote_ref remote_oid; do
+  case "$local_oid" in *[!0]*) pushed="$pushed $local_oid" ;; esac
+  if [ "${HARNESS_ALLOW_FORCE_PUSH:-0}" = "1" ]; then continue; fi
+  case "$remote_oid" in *[!0]*) ;; *) continue ;; esac
+  case "$local_oid" in
+    *[!0]*)
+      if git merge-base --is-ancestor "$remote_oid" "$local_oid" 2>/dev/null; then continue; fi
+      what="overwrite commits on"
+      ;;
+    *) what="delete" ;;
+  esac
+  echo "BLOCKED [pre-push]: this push would $what $remote_ref." >&2
+  echo "Agents: fetch and merge the remote branch instead; never override this yourself." >&2
+  echo "Owner only, from your own terminal: HARNESS_ALLOW_FORCE_PUSH=1 git push ..." >&2
+  exit 1
+done
 
 if [ -f "scripts/local-gate.sh" ]; then
-  bash scripts/local-gate.sh
+  # shellcheck disable=SC2086
+  bash scripts/local-gate.sh --push $pushed
 else
   echo "WARN [pre-push]: scripts/local-gate.sh not found; skipping."
 fi

@@ -4,6 +4,8 @@
 Encodes @poteto's `no-comments` / Comment Sicko + `/correct` rules mechanically:
   HYG-CMT-01   Ban unlinked workaround/excuse comments (`TODO`, `FIXME`, `HACK`, `XXX`,
                `workaround`, `fine for now`, `too risky`, `do not remove`) without an issue/RFC link.
+  HYG-CMT-02   Ban every other comment in product code unless it carries a URL.
+               Docstrings, JSDoc, license headers and tool directives are not comments in this sense.
   HYG-SUP-01   Ban bare linter/type suppressions (`# noqa`, `# type: ignore`, `// eslint-disable`,
                `// @ts-expect-error`) lacking a rule code + reason, and ban `@ts-ignore`/`@ts-nocheck`.
   HYG-ANY-01   Ban unsafe TypeScript `any` escapes (`as any`, `: any`, `<any>`).
@@ -31,6 +33,23 @@ EXCUSE_RE = re.compile(
     re.IGNORECASE,
 )
 ISSUE_LINK_RE = re.compile(r"(?:#\d+|https?://\S+|[A-Z]{2,10}-\d+)")
+
+# Read by a tool or a lawyer rather than by the next agent.
+LEGAL_RE = re.compile(r"SPDX-|copyright\b|\(c\)\s|licen[cs]ed under|licen[cs]e:", re.IGNORECASE)
+DIRECTIVE_RE = re.compile(
+    r"^(?:#!|/\*\*|///\s*<|(?:#|//|/\*)[!@#\s]*(?:harness-allow|noqa\b|nosec\b|type:\s*ignore|pyright:|mypy:|ruff:|fmt:|isort:|"
+    r"pylint:|pragma: no |-\*-|@?ts-|eslint-|prettier-ignore|biome-|oxlint-|jshint|istanbul ignore|[cv]8 ignore|webpack\w+:|"
+    r"@vite-|__PURE__|@jsx|source(?:Mapping)?URL=))",
+    re.IGNORECASE,
+)
+PY_SCRIPT_BLOCK_RE = re.compile(r"^# /// \w+$.*?^# ///$", re.MULTILINE | re.DOTALL)
+
+TS_COMMENT_RE = re.compile(r"(?<!:)//[^\n]*|/\*.*?(?:\*/|\Z)", re.DOTALL)
+TS_STRING_RE = re.compile(r""""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`""", re.DOTALL)
+TS_REGEX_BEFORE_RE = re.compile(r"(?:^|[=(,:\[!&|?{;+*%~^-]|=>|\b(?:return|typeof|case|in|of))\s*$")
+TS_REGEX_RE = re.compile(r"/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\\[\n])+/[a-z]*")
+
+URL_RE = re.compile(r"https?://[\w-]+(?:\.[\w-]+)+")
 
 ALLOW_RE = re.compile(
     r"(?:#|//)\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$"
@@ -96,93 +115,36 @@ def _extract_py_comments(raw: str) -> list[tuple[int, str, bool]]:
     return out
 
 
+def _ts_token_end(raw: str, i: int) -> int:
+    """End of the string or regex literal starting at `i`, or `i` when it is ordinary text."""
+    ch = raw[i]
+    if ch in "\"`" or (ch == "'" and not (i and raw[i - 1].isalnum())):
+        match = TS_STRING_RE.match(raw, i)
+    elif ch == "/" and TS_REGEX_BEFORE_RE.search(raw[max(0, i - 40):i]):
+        match = TS_REGEX_RE.match(raw, i)
+    else:
+        return i
+    return match.end() if match else i
+
+
 def _extract_ts_comments_and_code(raw: str) -> tuple[list[tuple[int, str, bool]], list[str]]:
-    """Return ([(lineno, comment_text, is_full_line)], code_only_lines)."""
+    """Return ([(lineno, comment_text, is_full_line)], code_only_lines). Same lexing as check_ts_invariants.mjs."""
     comments: list[tuple[int, str, bool]] = []
-    code_chars: list[str] = []
-    lines = raw.splitlines()
+    code: list[str] = []
     i = 0
-    n = len(raw)
-    line = 1
-    in_s = in_d = in_t = False
-    while i < n:
-        ch = raw[i]
-        nxt = raw[i + 1] if i + 1 < n else ""
-        if in_s:
-            code_chars.append(ch)
-            if ch == "\\" and i + 1 < n:
-                code_chars.append(nxt)
-                if nxt == "\n":
-                    line += 1
-                i += 2
-                continue
-            if ch == "'":
-                in_s = False
-            if ch == "\n":
-                line += 1
-            i += 1
+    while i < len(raw):
+        comment = TS_COMMENT_RE.match(raw, i)
+        if comment:
+            text = comment.group(0)
+            before = raw[raw.rfind("\n", 0, i) + 1:i]
+            comments.append((raw.count("\n", 0, i) + 1, text, text.startswith("/*") or not before.strip()))
+            code.append("\n" * text.count("\n"))
+            i = comment.end()
             continue
-        if in_d:
-            code_chars.append(ch)
-            if ch == "\\" and i + 1 < n:
-                code_chars.append(nxt)
-                if nxt == "\n":
-                    line += 1
-                i += 2
-                continue
-            if ch == '"':
-                in_d = False
-            if ch == "\n":
-                line += 1
-            i += 1
-            continue
-        if in_t:
-            code_chars.append(ch)
-            if ch == "\\" and i + 1 < n:
-                code_chars.append(nxt)
-                if nxt == "\n":
-                    line += 1
-                i += 2
-                continue
-            if ch == "`":
-                in_t = False
-            if ch == "\n":
-                line += 1
-            i += 1
-            continue
-        if ch == "/" and nxt == "/":
-            start = i
-            while i < n and raw[i] != "\n":
-                i += 1
-            text = raw[start:i]
-            full = lines[line - 1].lstrip().startswith("//") if 1 <= line <= len(lines) else False
-            comments.append((line, text, full))
-            continue
-        if ch == "/" and nxt == "*":
-            start_line = line
-            start = i
-            i += 2
-            while i < n and not (raw[i] == "*" and i + 1 < n and raw[i + 1] == "/"):
-                if raw[i] == "\n":
-                    line += 1
-                    code_chars.append("\n")
-                i += 1
-            if i < n:
-                i += 2
-            text = raw[start:i]
-            comments.append((start_line, text, True))
-            continue
-        if ch == "'":
-            in_s = True
-        elif ch == '"':
-            in_d = True
-        elif ch == "`":
-            in_t = True
-        if ch == "\n":
-            line += 1
-        code_chars.append(ch)
-        i += 1
-    return comments, "".join(code_chars).splitlines()
+        end = max(_ts_token_end(raw, i), i + 1)
+        code.append(raw[i:end])
+        i = end
+    return comments, "".join(code).splitlines()
 
 
 def _has_valid_allow_on_line(raw_lines: list[str], lineno: int, rule: str) -> bool:
@@ -231,6 +193,39 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
                 "Delete commented-out code instead of keeping corpses (git preserves history; agents copy dead code).",
             )
         corpse_streak.clear()
+
+    # Consecutive full-line comments read as one, so a link anywhere in the block covers all of it.
+    script_lines: set[int] = set()
+    if is_py and (header := PY_SCRIPT_BLOCK_RE.search(raw)):
+        first = raw.count("\n", 0, header.start()) + 1
+        script_lines = set(range(first, first + header.group(0).count("\n") + 1))
+    blocks: list[list[tuple[int, str]]] = []
+    last_full_line = -99
+    for lineno, text, is_full in comments:
+        if is_full and lineno == last_full_line + 1:
+            blocks[-1].append((lineno, text))
+        else:
+            blocks.append([(lineno, text)])
+        last_full_line = lineno + text.count("\n") if is_full else -99
+    for block in blocks:
+        if profile == "lean" or any(URL_RE.search(t) for _, t in block) or any(LEGAL_RE.search(t) for _, t in block[:3]):
+            continue
+        plain = [
+            (n, t) for n, t in block
+            if t.strip("#/*! \t") and n not in script_lines
+            and (not DIRECTIVE_RE.match(t.strip()) or (t.startswith("/**") and EXCUSE_RE.search(t)))
+        ]
+        if not plain:
+            continue
+        lineno, text = next(((n, t) for n, t in plain if EXCUSE_RE.search(t)), plain[0])
+        excuse = EXCUSE_RE.search(text)
+        report(
+            lineno,
+            "HYG-CMT-01" if excuse else "HYG-CMT-02",
+            f"{'Excuse/workaround' if excuse else 'Unlinked'} comment: `{text.strip().splitlines()[0][:90]}`.",
+            "Comments go stale and the next agent copies them. Delete it and make the code say it (name, type, test), "
+            "or link the outside cause it depends on (a URL; `#123` is not enough). See `/no-comments`.",
+        )
 
     prev_corpse_line = -99
     for lineno, text, is_full in comments:
@@ -312,17 +307,7 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
                     "Fix the violation, or scope to `// eslint-disable-next-line <rule-id> -- <reason>`.",
                 )
 
-        # 3. HYG-CMT-01: Excuse / workaround comments (strict=error, standard=warn, lean=off)
-        if profile != "lean" and EXCUSE_RE.search(text) and not ISSUE_LINK_RE.search(text):
-            report(
-                lineno,
-                "HYG-CMT-01",
-                f"Unlinked excuse/workaround comment: `{text.strip()[:90]}`.",
-                "Fix the root cause, encode claimed constraints as a type/lint/test (see /no-comments), or link a tracked issue (`#123` / URL).",
-                severity="error" if profile == "strict" else "warn",
-            )
-
-        # 4. HYG-DEAD-01: Commented-out code corpses (full-line comments only)
+        # 3. HYG-DEAD-01: Commented-out code corpses (full-line comments only)
         inner = re.sub(r"^(?:#|//)+\s*", "", text.strip())
         if is_full and CODE_CORPSE_RE.match(inner):
             if lineno == prev_corpse_line + 1 or not corpse_streak:
@@ -336,7 +321,7 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
 
     flush_corpse()
 
-    # 5. HYG-ANY-01: Unsafe TypeScript `any`
+    # 4. HYG-ANY-01: Unsafe TypeScript `any`
     if path.suffix in {".ts", ".tsx"}:
         for idx, code in enumerate(ts_code_lines, start=1):
             if TS_ANY_RE.search(code):
@@ -347,7 +332,7 @@ def check_file(path: Path, rel: str, cfg: dict, today: dt.date, profile: str = "
                     "Use `unknown` at external boundaries and parse/narrow into a concrete domain type (see .harness/principles.md).",
                 )
 
-    # 6. HYG-PATH-01: Hardcoded personal machine paths
+    # 5. HYG-PATH-01: Hardcoded personal machine paths
     scan_lines = raw_lines if is_py else ts_code_lines
     for idx, line in enumerate(scan_lines, start=1):
         if is_py and line.lstrip().startswith("#"):

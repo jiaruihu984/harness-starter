@@ -1,2 +1,2 @@
 timestamp	phase	decision	reason	evidence	outcome
-2026-01-01T00:00:00Z	baseline	record initial predicate state	establish ground truth before any edits	command output / test count	baseline
+2026-01-01T00:00:00Z	baseline	record initial predicate state	establish ground truth before any edits	none: replace with commit:<sha>, file:<path> or url:<link>	baseline

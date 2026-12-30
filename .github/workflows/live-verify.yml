@@ -1,0 +1,52 @@
+name: Live Verification (Run the Real App)
+
+# The daily run catches an app or feature map that broke without anyone opening a PR.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: live-verify-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  live-verify:
+    name: App Really Runs
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install project dependencies
+        run: |
+          if [ -f pyproject.toml ]; then
+            pip install --quiet uv
+            uv sync --frozen || uv sync
+          fi
+          for dir in . frontend web obsidian-plugin; do
+            if [ -f "$dir/package.json" ]; then
+              (cd "$dir" && if [ -f package-lock.json ]; then npm ci; else npm install; fi)
+            fi
+          done
+      - name: Launch the app, drive it, and require proof
+        run: python harness/checks/check_live_verify.py
+      - name: Keep the proof
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-evidence
+          path: .harness/evidence/
+          include-hidden-files: true
+          if-no-files-found: ignore

@@ -2,6 +2,10 @@
 
 Store one file per user-facing feature under `.agents/skills/verify-<app>/features/<feature>.md` plus a `README.md` index.
 
+- Source: `path/to/route.ts`, `path/to/handler.py`
+
+The `Source` line is required: `LIVE-VERIFY-02` fails when a listed path disappears.
+
 ## Entry
 - Route, CLI subcommand, or UI entry point to reach this feature.
 - Preconditions (seeded user, fixture file, environment flags).

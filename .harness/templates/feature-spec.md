@@ -37,5 +37,5 @@
 - [ ] Failing reproduction / contract test written first and turned green.
 - [ ] All adversarial cases in Section 4 covered by automated tests.
 - [ ] `scripts/local-gate.{ps1,sh}` passes with 0 errors.
-- [ ] Local `/aicr` score ≥ 85, `0 L0`, `0 unaddressed L1`.
+- [ ] `/verify-change` by an agent that did not write the code: `PASS` or `PASS+NOTES`.
 - [ ] Sibling callsites across the repo checked (if fixing a bug class).

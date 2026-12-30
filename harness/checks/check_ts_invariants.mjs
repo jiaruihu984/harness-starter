@@ -88,73 +88,50 @@ function walkFiles(dir, out = []) {
   return out;
 }
 
-/**
- * Strip block comments and line comments while preserving exact line count so line numbers match.
- * Returns code-only lines (comments removed) alongside original raw lines for harness-allow checks.
- */
-function stripCommentsPreserveLines(src) {
-  let out = "";
-  let i = 0;
-  let inSingle = false;
-  let inDouble = false;
-  let inTemplate = false;
-  let inLineComment = false;
-  let inBlockComment = false;
+const RAW_TIMER_RE =
+  /(?:(?<![\w$.])(?<!\btypeof\s+)|\b(?:window|globalThis|global|self)\??\.)(?:setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)\s*(?:\?\.\s*)?\(|=\s*(?:\w+\.)?(?:setTimeout|setImmediate|requestAnimationFrame|requestIdleCallback)(?!\w)/;
+const COMMENT_RE = /(?<!:)\/\/[^\n]*|\/\*[^]*?(?:\*\/|$(?![^]))/y;
+const STRING_RE = /"(?:\\[^]|[^"\\\n])*"|'(?:\\[^]|[^'\\\n])*'|`(?:\\[^]|[^`\\])*`/y;
+const REGEX_RE = /\/(?![*/])(?:\\.|\[(?:\\.|[^\]\\\n])*\]|[^/\\[\n])+\/[a-z]*/y;
+const REGEX_BEFORE_RE = /(?:^|[=(,:[!&|?{;+*%~^-]|=>|\b(?:return|typeof|case|in|of))\s*$/;
 
+function matchAt(re, src, i) {
+  re.lastIndex = i;
+  return re.exec(src)?.[0] ?? "";
+}
+
+/**
+ * Split source into code lines without comments, plus the same lines with string and regex contents blanked.
+ * Line numbers are preserved. Same lexing as check_comments_and_hygiene.py.
+ */
+function splitCode(src) {
+  let code = "";
+  let bare = "";
+  let i = 0;
   while (i < src.length) {
     const ch = src[i];
-    const next = src[i + 1];
-
-    if (inLineComment) {
-      if (ch === "\n") {
-        inLineComment = false;
-        out += "\n";
-      }
-      i++;
+    const comment = ch === "/" ? matchAt(COMMENT_RE, src, i) : "";
+    if (comment) {
+      const newlines = comment.replace(/[^\n]/g, "");
+      code += newlines;
+      bare += newlines;
+      i += comment.length;
       continue;
     }
-    if (inBlockComment) {
-      if (ch === "*" && next === "/") {
-        inBlockComment = false;
-        i += 2;
-      } else {
-        if (ch === "\n") out += "\n";
-        i++;
-      }
-      continue;
+    let literal = "";
+    if (ch === '"' || ch === "`" || (ch === "'" && !/[\p{L}\p{N}]/u.test(src[i - 1] ?? ""))) {
+      literal = matchAt(STRING_RE, src, i);
+    } else if (ch === "/" && REGEX_BEFORE_RE.test(src.slice(Math.max(0, i - 40), i))) {
+      literal = matchAt(REGEX_RE, src, i);
     }
-    if (inSingle) {
-      out += ch;
-      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
-      if (ch === "'") inSingle = false;
-      i++;
-      continue;
-    }
-    if (inDouble) {
-      out += ch;
-      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
-      if (ch === '"') inDouble = false;
-      i++;
-      continue;
-    }
-    if (inTemplate) {
-      out += ch;
-      if (ch === "\\" && i + 1 < src.length) { out += next; i += 2; continue; }
-      if (ch === "`") inTemplate = false;
-      i++;
-      continue;
-    }
-
-    if (ch === "/" && next === "/") { inLineComment = true; i += 2; continue; }
-    if (ch === "/" && next === "*") { inBlockComment = true; i += 2; continue; }
-    if (ch === "'") { inSingle = true; out += ch; i++; continue; }
-    if (ch === '"') { inDouble = true; out += ch; i++; continue; }
-    if (ch === "`") { inTemplate = true; out += ch; i++; continue; }
-
-    out += ch;
-    i++;
+    code += literal || ch;
+    bare += literal ? literal.replace(/[^\n]/g, " ") : ch;
+    i += literal.length || 1;
   }
-  return out.split(/\r?\n/);
+  // Importing a hook is judged where it is called, unless the import renames it out of sight.
+  bare = bare.replace(/\bimport\b[^;()]*?\bfrom\b/g, (statement) =>
+    statement.replace(/\w+Effect\b(?!\s+as\b)/g, (name) => " ".repeat(name.length)));
+  return { codeLines: code.split(/\r?\n/), bareLines: bare.split(/\r?\n/) };
 }
 
 function allowStatus(rawLines, lineNumber, rule) {
@@ -167,7 +144,7 @@ function allowStatus(rawLines, lineNumber, rule) {
 function checkFile(filePath, rel, cfg) {
   const src = fs.readFileSync(filePath, "utf8");
   const rawLines = src.split(/\r?\n/);
-  const codeLines = stripCommentsPreserveLines(src);
+  const { codeLines, bareLines } = splitCode(src);
   const allowed = cfg.allowed_paths ?? {};
   const layerRules = cfg.forbidden_imports ?? [];
   const violations = [];
@@ -243,6 +220,26 @@ function checkFile(filePath, rel, cfg) {
         "TS-ASYNC-01",
         "`setInterval()` without a corresponding `clearInterval()` leaks timers on view close/dispose (INV-06).",
         "Register intervals via a disposable `scope.setInterval(...)` or explicitly clear them in `dispose()`/`onClose()`.",
+      );
+    }
+
+    // TS-EFFECT-01: Raw effect hooks in product code
+    if (/(?<!\w)use(?:Layout|Insertion)?Effect(?!\w)/.test(bareLines[idx])) {
+      report(
+        line,
+        "TS-EFFECT-01",
+        "`useEffect` in product code hides data flow and breeds loops, races and stale state.",
+        "Compute it during render, do it in the event handler, reset with `key`, or load through the project's query library. Syncing with an outside system belongs in one named hook under `primitives/`.",
+      );
+    }
+
+    // TS-TIMER-01: Raw timers used to paper over ordering bugs
+    if (RAW_TIMER_RE.test(bareLines[idx]) || /["'](?:node:)?timers(?:\/promises)?["']/.test(code)) {
+      report(
+        line,
+        "TS-TIMER-01",
+        "A raw timer usually hides an ordering bug, and the next agent copies it.",
+        "Fix the real cause: await the event or state you are waiting for. A genuine delay goes through `scope.setTimeout(...)` from `primitives/async-scope`, which also cleans up.",
       );
     }
 
