@@ -16,7 +16,8 @@ from pathlib import Path, PurePosixPath
 
 NOT_CODE_SUFFIXES = {".md", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".pdf"}
 NOT_CODE_DIRS = {".harness", ".agents", ".cursor"}
-PROTOTYPE_DIRS = ("prototype/", "prototypes/", "docs/prototypes/", "design/prototypes/")
+PROTOTYPE_DIRS = {"prototype", "prototypes", "mockups"}
+SHIPPED_DIRS = {"src", "lib", "app", "packages"}
 GENERATED_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".worktrees", "node_modules"}
 BASELINE = ".harness/ratchet-baseline.json"
 HARNESS_DIRS = (".claude/", ".githooks/", ".github/", "configs/", "harness/", "templates/")
@@ -67,7 +68,8 @@ def is_code(path: str) -> bool:
     pure = PurePosixPath(path)
     if path == BASELINE:
         return True
-    if GENERATED_DIRS & set(pure.parts) or path.startswith(PROTOTYPE_DIRS):
+    folders = set(pure.parts[:-1])
+    if GENERATED_DIRS & set(pure.parts) or (PROTOTYPE_DIRS & folders and not SHIPPED_DIRS & folders):
         return False
     return pure.suffix.lower() not in NOT_CODE_SUFFIXES and pure.parts[0] not in NOT_CODE_DIRS
 

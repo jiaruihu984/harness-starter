@@ -121,11 +121,31 @@ def test_plan_first(repo: Path) -> None:
     heredoc = f"cat > src/app.py <<'X'\n{big}X"
     check("a small write is free", attempt("Write", file_path=app, content=code_lines(40)), 0)
     check("a big one needs a plan", attempt("Write", file_path=app, content=big), 2)
-    check("also through several edits", attempt("MultiEdit", file_path=app, edits=[{"new_string": code_lines(60)}] * 2), 2)
-    for command in (heredoc, f"python3 - <<'X'\n{big}open('src/app.py', 'w').write(x)\nX", f"cat <<'X' | tee src/app.py\n{big}X"):
-        check(f"also through the shell: {command[:20]}", attempt("Bash", command=command), 2)
-    for command in (f"python3 - <<'X'\n{big}print(1)\nX", heredoc.replace("src/app.py", "/tmp/app.py"), heredoc.replace("src/app.py", "docs/a.md")):
-        check(f"a long script that writes no product code is free: {command[:24]}", attempt("Bash", command=command), 0)
+    check("also through several edits", attempt("MultiEdit", file_path=app, edits=[{"old_string": "", "new_string": code_lines(60)}] * 2), 2)
+    for command in (heredoc, f"cat <<'X' | tee src/app.py\n{big}X", f"mkdir -p src && cat <<X > 'src/app.py'\n{big}X"):
+        check(f"also through the shell: {command[:24]}", attempt("Bash", command=command), 2)
+    arrows = "def f() -> None: ...\nif a > b or c >= 1:\n    x = lambda: 1 > 0\n<p>text\n> quote\n" * 30
+    free = {
+        "analysis": f"python3 - <<'X'\n{arrows}X",
+        "analysis piped on": f"python3 - <<'X' > out.py\n{arrows}X",
+        "tests": f"cat > tests/test_x.py <<'X'\n{arrows}X",
+        "prototype": f"cat > web/prototypes/a.html <<'X'\n{arrows}X",
+        "prose": f"cat > docs/a.md <<'X'\n{arrows}X",
+        "the plan": f"cat > .harness/tasks/y/plan.md <<'X'\n{arrows}X",
+        "outside": f"cat > /tmp/app.py <<'X'\n{arrows}X",
+        "outside after cd": f"cd /tmp && cat > app.py <<'X'\n{arrows}X",
+        "a variable": f"S=/tmp/x; cat > $S/app.py <<'X'\n{arrows}X",
+        "a message": f"gh pr create --body \"$(cat <<'X'\n{arrows}X\n)\"",
+        "a filter": "\n".join(["grep -c '=>' src/a.ts > /dev/null 2>&1"] * 120),
+    }
+    for name, command in free.items():
+        check(f"honest shell work is free: {name}", attempt("Bash", command=command), 0)
+    write(repo, "src/long.py", code_lines(180))
+    write(repo, "tests/test_long.py", "def test_long():\n    assert 1 + 1 == 2\n")
+    commit(repo)
+    long = str(repo / "src/long.py")
+    check("rewriting a file counts only what differs", attempt("Write", file_path=long, content=code_lines(180) + "X = 1\n"), 0)
+    check("rewriting all of it counts", attempt("Write", file_path=long, content=big.replace("V", "W")), 2)
     check("so are tests", attempt("Write", file_path=str(repo / "tests/test_a.py"), content=big), 0)
     write(repo, "src/app.py", code_lines(80))
     check("growing step by step does not avoid it", attempt("Write", file_path=str(repo / "src/b.py"), content=code_lines(30)), 2)
@@ -140,6 +160,21 @@ def test_plan_first(repo: Path) -> None:
     commit(repo)
     start(repo, "s2")
     check("an old plan does not cover new work", attempt("Write", "s2", file_path=app, content=big), 2)
+
+
+def test_new_and_moved(repo: Path) -> None:
+    run(repo, "git", "update-ref", "-d", "HEAD", ok=True)
+    start(repo)
+    write(repo, "src/a.py", code_lines(200))
+    check("a repository without commits is measured too", "plan" in shell(repo)[1], True)
+    write(repo, "src/b.py", code_lines(700))
+    check("and paused", json.loads(shell(repo)[1])["continue"], False)
+    write(repo, "tests/test_a.py", "def test_a():\n    assert 1 + 1 == 2\n")
+    commit(repo)
+    start(repo, "s2")
+    write(repo, "data/big.json", "[1]\n" * 900)
+    run(repo, "git", "mv", "src/b.py", "src/c.py", ok=True)
+    check("moves and data are not new code", shell(repo, "s2"), (0, ""))
 
 
 def test_done_needs_a_verdict(repo: Path) -> None:
@@ -190,7 +225,7 @@ def test_old_hook_settings_are_updated(repo: Path) -> None:
 
 
 def main() -> int:
-    for test in (test_shell_edits, test_scan_scope, test_size_stages, test_plan_first, test_done_needs_a_verdict, test_old_hook_settings_are_updated):
+    for test in (test_shell_edits, test_scan_scope, test_size_stages, test_plan_first, test_new_and_moved, test_done_needs_a_verdict, test_old_hook_settings_are_updated):
         with tempfile.TemporaryDirectory() as tmp:
             test(make_repo(Path(tmp).resolve() / "repo"))
     print("OK [selftest-session-change]")

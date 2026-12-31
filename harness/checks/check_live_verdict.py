@@ -99,7 +99,7 @@ def main() -> int:
     try:
         base = args.base or main_branch(Path.cwd())
         if not base:
-            raise GitError("the main branch is unknown here; name it with `--base origin/<main branch>`")
+            raise GitError("the main branch is unknown here; name it with `--base origin/<main branch>`, or without a remote `--base <last commit before this work>`")
         digest, files = patch_digest(Path.cwd(), base, args.head)
     except GitError as exc:
         print(f"ERROR [live-verdict]: cannot compare with the base, so no verdict is possible.\n{exc}")

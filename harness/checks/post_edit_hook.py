@@ -48,7 +48,8 @@ def _violations(root: Path, files: list[str]) -> str:
     scope = ["--files", *files] if len(files) <= MAX_LISTED else []
     cmd = [sys.executable, "harness/checks/ratchet.py", "--check", *scope]
     proc = subprocess.run(cmd, cwd=root, capture_output=True, text=True, encoding="utf-8", check=False)
-    return f"[harness:post-edit] Fix this before continuing:\n\n{proc.stdout}{proc.stderr}" if proc.returncode else ""
+    report = proc.stdout[max(proc.stdout.find("FAIL [ratchet]"), 0):]
+    return f"[harness:post-edit] Fix this before continuing:\n\n{report}{proc.stderr}" if proc.returncode else ""
 
 
 def main() -> int:
