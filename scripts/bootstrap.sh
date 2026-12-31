@@ -82,6 +82,7 @@ copy_file() {
 copy_tree() {
   local src_base="$1"
   local dst_prefix="$2"
+  # This repository's own proof, plans and verdicts say nothing about the project.
   while IFS= read -r -d '' file; do
     local sub_rel="${file#"$src_base/"}"
     local dst_rel="$sub_rel"
@@ -89,7 +90,7 @@ copy_tree() {
       dst_rel="$dst_prefix/$sub_rel"
     fi
     copy_file "$file" "$dst_rel"
-  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' ! -path '*/.harness/evidence/*' -print0 | sort -z)
+  done < <(find "$src_base" -type f ! -path '*/__pycache__/*' ! -name '*.pyc' ! -path '*/.harness/evidence/*' ! -path '*/.harness/tasks/*' ! -path '*/.harness/verdicts/*' -print0 | sort -z)
 }
 
 echo "Bootstrapping harness into $DST_ROOT (scaffold=$SCAFFOLD) ..."

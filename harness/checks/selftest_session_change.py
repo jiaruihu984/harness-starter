@@ -133,6 +133,8 @@ def test_plan_first(repo: Path) -> None:
         "prose": f"cat > docs/a.md <<'X'\n{arrows}X",
         "the plan": f"cat > .harness/tasks/y/plan.md <<'X'\n{arrows}X",
         "outside": f"cat > /tmp/app.py <<'X'\n{arrows}X",
+        "outside in a subshell": f"(cd /tmp && cat > app.py <<'X'\n{arrows}X\n)",
+        "piped on": f"cat <<'X' | python3 - > src/gen.py\n{arrows}X",
         "outside after cd": f"cd /tmp && cat > app.py <<'X'\n{arrows}X",
         "a variable": f"S=/tmp/x; cat > $S/app.py <<'X'\n{arrows}X",
         "a message": f"gh pr create --body \"$(cat <<'X'\n{arrows}X\n)\"",
@@ -152,9 +154,10 @@ def test_plan_first(repo: Path) -> None:
 
     plan = ".harness/tasks/x/plan.md"
     write(repo, plan, "- **Goal**: <what>\n- **Slices**: one\n")
-    check("an empty plan is no plan", attempt("Write", file_path=app, content=big), 2)
+    out = hook(repo, before, tool_name="Write", tool_input={"file_path": app, "content": big}, session_id="s1")[1]
+    check("an empty plan is no plan, and the gaps are named", "lacks: Goal, Existing solutions, Slices, Not doing" in out, True)
     fields = ("Goal", "Existing solutions", "Slices", "Not doing")
-    write(repo, plan, "".join(f"- **{name}**: something concrete here\n" for name in fields))
+    write(repo, plan, "".join(f"- **{name}**：something concrete here\n" for name in fields))
     check("a settled plan opens the way", attempt("Bash", command=heredoc), 0)
     (repo / "src/app.py").unlink()
     commit(repo)
@@ -203,6 +206,10 @@ def test_done_needs_a_verdict(repo: Path) -> None:
     sessions["s2"] = run(repo, "git", "rev-parse", "origin/main^{tree}", ok=True).stdout.strip()
     (records / "sessions.json").write_text(json.dumps(sessions), encoding="utf-8")
     check("a saved PASS for this code is enough", stop(repo, "s2"), "")
+    write(repo, "uv.lock", "version = 1\n")
+    run(repo, *gate, ok=True)
+    check("a lock file made by a tool does not undo it", stop(repo, "s2"), "")
+    (repo / "uv.lock").unlink()
     write(repo, "src/a.py", code_lines(140))
     run(repo, *gate, ok=True)
     check("but not for the next version", json.loads(stop(repo, "s2"))["decision"], "block")

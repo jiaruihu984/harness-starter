@@ -26,7 +26,7 @@ GROWTH = 3
 VENDORED = re.compile(r"(^|/)(vendor|third_party)/|\.min\.\w+$")
 PLAN_PATH = re.compile(r"\.harness/tasks/[^/]+/plan\.md")
 PLAN_FIELDS = ("Goal", "Existing solutions", "Slices", "Not doing")
-MIN_CHARS = 10
+MIN_CHARS = 4
 
 PLAN = """Write `.harness/tasks/<short-name>/plan.md`, a line or two each, in the owner's language:
 - **Goal**: <what the owner will be able to do>
@@ -130,20 +130,30 @@ def uncommitted(root: Path, session_id: str) -> dict[str, int]:
         return {}
 
 
-def has_plan(root: Path, session_id: str) -> bool:
-    """Whether a complete plan was written or updated in this session, or on this branch."""
+def _plans(root: Path, session_id: str) -> dict[str, list[str]]:
+    """{plan: fields it lacks} for each plan written or updated in this session, or on this branch."""
     now = worktree_tree(root)
     base = main_branch(root)
     starts = [session_start(root, session_id), *([git(root, "merge-base", base, "HEAD")] if base else [])]
     changed = {path for start in starts for path in changed_paths(root, start, now)}
-    return any(
-        PLAN_PATH.fullmatch(path) and (root / path).is_file() and not _missing_fields((root / path).read_text(encoding="utf-8", errors="replace"))
-        for path in changed
-    )
+    return {
+        path: _missing_fields((root / path).read_text(encoding="utf-8", errors="replace"))
+        for path in sorted(changed) if PLAN_PATH.fullmatch(path) and (root / path).is_file()
+    }
+
+
+def has_plan(root: Path, session_id: str) -> bool:
+    return any(not missing for missing in _plans(root, session_id).values())
+
+
+def plan_gaps(root: Path, session_id: str) -> list[str]:
+    return [f"`{path}` exists but lacks: {', '.join(missing)}. Keep these English names, as `- **Name**: text`."
+            for path, missing in _plans(root, session_id).items() if missing]
 
 
 def _missing_fields(plan: str) -> list[str]:
-    found = dict(re.findall(r"^[-*] \*\*([^*]+)\*\*:(.*?)(?=^[-*] \*\*|\Z)", plan, re.MULTILINE | re.DOTALL))
+    fields = re.findall(r"^[-*] \*\*([^*:：]+)[:：]?\*\*[ \t]*[:：]?(.*?)(?=^[-*] \*\*|\Z)", plan, re.MULTILINE | re.DOTALL)
+    found = {name.strip(): text for name, text in fields}
     return [name for name in PLAN_FIELDS if len(re.sub(r"<[^>\n]*>", "", found.get(name, "")).strip()) < MIN_CHARS]
 
 
@@ -204,6 +214,11 @@ def before_coding(root: Path) -> str:
     return BEFORE_CODING.format(files=cfg.get("medium_files", 4), lines=cfg.get("medium_lines", 100))
 
 
+def _passed(root: Path, digest: str) -> bool:
+    verdict = root / VERDICT_DIR / f"{digest}.md"
+    return verdict.is_file() and not problems_in(verdict.read_text(encoding="utf-8", errors="replace"), digest)
+
+
 def missing_verdict(root: Path, session_id: str) -> int:
     """Lines of a more than small product change that nobody else has verified. 0 = nothing to say (now)."""
     profile, cfg = _settings(root)
@@ -218,8 +233,8 @@ def missing_verdict(root: Path, session_id: str) -> int:
     if size < 1:
         return 0
     if base:
-        digest, _files = patch_digest(root, base, "HEAD", tree=now)
-        verdict = root / VERDICT_DIR / f"{digest}.md"
-        if verdict.is_file() and not problems_in(verdict.read_text(encoding="utf-8", errors="replace"), digest):
+        # A tool may add a lock file after the verdict; with no other uncommitted code, the committed state is what was verified.
+        trees = [now] if uncommitted(root, session_id) else [now, "HEAD"]
+        if any(_passed(root, patch_digest(root, base, "HEAD", tree=tree)[0]) for tree in trees):
             return 0
     return sum(changed.values()) if _due(root, session_id, "verdict", size) else 0

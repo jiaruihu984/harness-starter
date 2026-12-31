@@ -14,12 +14,13 @@ import sys
 from pathlib import Path
 
 from gate_state import GitError, find_root
-from session_change import NEEDS_PLAN, needs_plan
+from session_change import NEEDS_PLAN, needs_plan, plan_gaps
 
 HEREDOC = re.compile(r"<<-?\s*(['\"]?)([A-Za-z_]\w*)\1")
-CHANGE_DIR = re.compile(r"(?:^|&&|;)\s*cd\s+(\"[^\"]*\"|'[^']*'|[^\s;&|]+)")
+CHANGE_DIR = re.compile(r"(?:^|&&|;|\(|\bthen\b|\bdo\b)\s*(?:cd|pushd)\s+(\"[^\"]*\"|'[^']*'|[^\s;&|]+)")
 TARGET = re.compile(r"(?:(?<![0-9&>])(>>?)|\btee\s+(-a\s+)?)\s*(\"[^\"]*\"|'[^']*'|[^\s\"'<>|;&()]+)")
-WRITER = re.compile(r"\s*(?:.*(?:&&|;)\s*)?(?:cat|tee)\b")
+WRITER = re.compile(r"\s*(?:.*(?:&&|;|\()\s*)?(?:cat|tee)\b")
+PIPED_ON = re.compile(r"\|(?!\s*tee\b)")
 UNKNOWN = re.compile(r"[$`~]")
 
 
@@ -45,7 +46,7 @@ def _heredoc_writes(command: str, cwd: Path) -> dict[Path, str]:
                 break
             body.append(text)
         target = TARGET.search(line)
-        if not target or not WRITER.match(line[: start.start()]):
+        if not target or not WRITER.match(line[: start.start()]) or PIPED_ON.search(line[start.end() :]):
             continue
         name = target.group(3).strip("\"'")
         if UNKNOWN.search(name) or (folder is None and not Path(name).is_absolute()):
@@ -82,12 +83,15 @@ def main() -> int:
             root = find_root(path.parent)
             if path.is_relative_to(root):
                 by_root.setdefault(root, {})[path.relative_to(root).as_posix()] = text
-        if not any(needs_plan(root, str(payload.get("session_id") or ""), files) for root, files in by_root.items()):
+        session_id = str(payload.get("session_id") or "")
+        blocked = [root for root, files in by_root.items() if needs_plan(root, session_id, files)]
+        if not blocked:
             return 0
+        gaps = [gap for root in blocked for gap in plan_gaps(root, session_id)]
     except (GitError, OSError, ValueError) as exc:
         print(json.dumps({"systemMessage": f"⚠️ harness could not check whether this change has a plan: {exc}"}))
         return 0
-    sys.stderr.write(NEEDS_PLAN)
+    sys.stderr.write("\n".join([NEEDS_PLAN, *gaps]))
     return 2
 
 

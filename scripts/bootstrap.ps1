@@ -75,7 +75,8 @@ function Copy-TreeSafe([string]$srcBase, [string]$dstPrefix = "") {
         Get-ChildItem -Path $srcBase -Recurse -File | Where-Object {
             $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and
             $_.Extension -ne '.pyc' -and
-            $_.FullName -notmatch '[\\/]\.harness[\\/]evidence[\\/]'
+            # This repository's own proof, plans and verdicts say nothing about the project.
+            $_.FullName -notmatch '[\\/]\.harness[\\/](evidence|tasks|verdicts)[\\/]'
         } | ForEach-Object {
             $subRel = $_.FullName.Substring($srcBase.Length + 1)
             $dstRel = if ($dstPrefix) { Join-Path $dstPrefix $subRel } else { $subRel }

@@ -16,8 +16,8 @@ from pathlib import Path, PurePosixPath
 
 NOT_CODE_SUFFIXES = {".md", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".pdf"}
 NOT_CODE_DIRS = {".harness", ".agents", ".cursor"}
-PROTOTYPE_DIRS = {"prototype", "prototypes", "mockups"}
-SHIPPED_DIRS = {"src", "lib", "app", "packages"}
+PROTOTYPE_DIRS = {"prototype", "prototypes"}
+SHIPPED_DIRS = {"src", "lib", "app", "apps", "packages", "server", "backend", "api", "components", "pages"}
 GENERATED_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".worktrees", "node_modules"}
 BASELINE = ".harness/ratchet-baseline.json"
 HARNESS_DIRS = (".claude/", ".githooks/", ".github/", "configs/", "harness/", "templates/")
