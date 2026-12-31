@@ -9,8 +9,8 @@ A green build, a passing CI run and an approving code review are not verdicts. O
 
 ## If you wrote the change
 1. Commit it and run `scripts/local-gate.*`.
-2. Hand it to a **fresh** agent (subagent or new session). Give it the user-visible goal, the branch, the base branch and this skill. Do not give it your reasoning, your expected result, or a hint of what to conclude.
-3. Paste its section into the PR description unedited. Pushing straight to the main branch without a PR? Commit the section as `.harness/verdicts/<diff>.md` instead, where `<diff>` is the code on its **Diff** line; `pre-push` refuses the push without it. On `FAIL`, fix the code and ask a fresh agent again.
+2. Hand it to a **fresh** agent (subagent or new session; the owner of this harness has approved a subagent for this). Give it the user-visible goal, the branch, the base branch and this skill. Do not give it your reasoning, your expected result, or a hint of what to conclude.
+3. Save its section unedited as `.harness/verdicts/<diff>.md`, where `<diff>` is the code on its **Diff** line, and commit it: the stop hook and a push straight to the main branch look for it there. With a PR, paste it into the description as well. On `FAIL`, fix the code and ask a fresh agent again.
 
 Cannot start a fresh agent? Then there is no verdict. Tell the owner the change is UNVERIFIED and ask them to open a new session with "验收一下这个分支". Never write the verdict yourself.
 

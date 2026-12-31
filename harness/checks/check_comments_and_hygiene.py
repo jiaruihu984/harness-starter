@@ -25,6 +25,8 @@ import tokenize
 from dataclasses import dataclass
 from pathlib import Path
 
+from gate_state import files_under
+
 PY_EXTS = {".py"}
 TS_EXTS = {".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"}
 
@@ -389,8 +391,8 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file() and p.suffix in (PY_EXTS | TS_EXTS):
             files.append(p)
         elif p.is_dir():
-            for f in sorted(p.rglob("*")):
-                if f.is_file() and f.suffix in (PY_EXTS | TS_EXTS):
+            for f in files_under(p):
+                if f.suffix in (PY_EXTS | TS_EXTS):
                     rel = _norm(f, repo_root)
                     if not _matches_any(rel, ignore):
                         files.append(f)

@@ -20,6 +20,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from gate_state import files_under
+
 ALLOW_RE = re.compile(
     r"#\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$"
 )
@@ -365,9 +367,9 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file() and p.suffix == ".py":
             files.append(p)
         elif p.is_dir():
-            for f in sorted(p.rglob("*.py")):
+            for f in files_under(p):
                 rel = _norm(f, repo_root)
-                if not _matches_any(rel, ignore):
+                if f.suffix == ".py" and not _matches_any(rel, ignore):
                     files.append(f)
 
     all_violations: list[Violation] = []

@@ -306,6 +306,8 @@ def test_day_one(repo: Path) -> None:
     project.mkdir()
     run(project, "git", "init", "-q", ok=True)
     run(project, "bash", str(bootstrap), str(project), "--scaffold", "fullstack", ok=True)
+    own = [name for name in ("tasks", "verdicts", "evidence") if (project / ".harness" / name).exists()]
+    check("the template's own plans and verdicts stay behind", own, [])
     res = run(project, sys.executable, "harness/checks/ratchet.py", "--check")
     check(f"a new project starts clean:\n{res.stdout}", res.returncode, 0)
     settings = project / ".claude/settings.json"

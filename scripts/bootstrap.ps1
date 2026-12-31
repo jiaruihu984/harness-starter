@@ -75,7 +75,8 @@ function Copy-TreeSafe([string]$srcBase, [string]$dstPrefix = "") {
         Get-ChildItem -Path $srcBase -Recurse -File | Where-Object {
             $_.FullName -notmatch '(^|[\\/])__pycache__([\\/]|$)' -and
             $_.Extension -ne '.pyc' -and
-            $_.FullName -notmatch '[\\/]\.harness[\\/]evidence[\\/]'
+            # This repository's own proof, plans and verdicts say nothing about the project.
+            $_.FullName -notmatch '[\\/]\.harness[\\/](evidence|tasks|verdicts)[\\/]'
         } | ForEach-Object {
             $subRel = $_.FullName.Substring($srcBase.Length + 1)
             $dstRel = if ($dstPrefix) { Join-Path $dstPrefix $subRel } else { $subRel }
@@ -121,7 +122,7 @@ if ($Upgrade) {
 $settingsText = Get-Content -Raw (Join-Path $dstRoot ".claude/settings.json")
 if (-not ($settingsText.Contains("danger_guard.mjs") -and $settingsText.Contains("stop_gate_hook.py"))) {
     Write-Host "  [ACTION] .claude/settings.json already existed, so the live hooks (dangerous-command guard, edit check, stop gate) are NOT all active." -ForegroundColor Yellow
-    Write-Host "           Run: python $srcRoot/harness/checks/merge_hooks.py --project $dstRoot (keeps what is already there), then start a new session." -ForegroundColor Yellow
+    Write-Host "           Run: python `"$srcRoot/harness/checks/merge_hooks.py`" --project `"$dstRoot`" (keeps what is already there), then start a new session." -ForegroundColor Yellow
 }
 
 if ($outdated -gt 0) {

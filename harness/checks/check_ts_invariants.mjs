@@ -8,6 +8,7 @@
  * Escape hatch (explicitly audited):
  *   // harness-allow: <RULE_ID> -- <concrete reason>
  */
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 
@@ -75,13 +76,24 @@ function matchesAny(rel, patterns) {
   return false;
 }
 
+const SOURCE_FILE = /\.(ts|tsx|js|jsx|mjs|cjs)$/;
+
+/** What git tracks or would add; outside a repository, everything on disk. */
+function listFiles(dir) {
+  const args = ["--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", dir];
+  const res = spawnSync("git", args, { encoding: "utf8", maxBuffer: 1 << 28 });
+  if (res.status !== 0) return walkFiles(dir);
+  const listed = [...new Set(res.stdout.split("\0").filter(Boolean))].map((rel) => path.resolve(rel));
+  return listed.filter((full) => SOURCE_FILE.test(full) && fs.existsSync(full));
+}
+
 function walkFiles(dir, out = []) {
   for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory()) {
       if (entry.name === "node_modules" || entry.name === ".git" || entry.name === "dist") continue;
       walkFiles(full, out);
-    } else if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(entry.name)) {
+    } else if (SOURCE_FILE.test(entry.name)) {
       out.push(full);
     }
   }
@@ -328,7 +340,7 @@ function main() {
     const full = path.resolve(cwd, r);
     if (!fs.existsSync(full)) continue;
     const stat = fs.statSync(full);
-    const candidates = stat.isDirectory() ? walkFiles(full) : [full];
+    const candidates = stat.isDirectory() ? listFiles(full) : [full];
     for (const f of candidates) {
       const rel = path.relative(cwd, f).split(path.sep).join("/");
       if (!matchesAny(rel, ignore)) files.push({ full: f, rel });

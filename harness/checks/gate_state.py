@@ -16,6 +16,8 @@ from pathlib import Path, PurePosixPath
 
 NOT_CODE_SUFFIXES = {".md", ".rst", ".png", ".jpg", ".jpeg", ".gif", ".webp", ".mp4", ".webm", ".pdf"}
 NOT_CODE_DIRS = {".harness", ".agents", ".cursor"}
+PROTOTYPE_DIRS = {"prototype", "prototypes"}
+SHIPPED_DIRS = {"src", "lib", "app", "apps", "packages", "server", "backend", "api", "components", "pages"}
 GENERATED_DIRS = {"__pycache__", ".pytest_cache", ".venv", ".worktrees", "node_modules"}
 BASELINE = ".harness/ratchet-baseline.json"
 HARNESS_DIRS = (".claude/", ".githooks/", ".github/", "configs/", "harness/", "templates/")
@@ -62,11 +64,12 @@ def find_root(start: Path) -> Path:
 
 
 def is_code(path: str) -> bool:
-    """Everything that can change behavior or loosen a gate; only prose, media and generated files are excluded."""
+    """Everything that can change behavior or loosen a gate; only prose, media, prototypes and generated files are excluded."""
     pure = PurePosixPath(path)
     if path == BASELINE:
         return True
-    if GENERATED_DIRS & set(pure.parts):
+    folders = set(pure.parts[:-1])
+    if GENERATED_DIRS & set(pure.parts) or (PROTOTYPE_DIRS & folders and not SHIPPED_DIRS & folders):
         return False
     return pure.suffix.lower() not in NOT_CODE_SUFFIXES and pure.parts[0] not in NOT_CODE_DIRS
 
@@ -96,16 +99,26 @@ def list_files(root: Path) -> list[str]:
     return sorted({p for p in listed if p and (root / p).is_file()})
 
 
+def files_under(folder: Path) -> list[Path]:
+    """Files a checker should look at: what git tracks or would add, so ignored copies and records cost nothing."""
+    try:
+        listed = git(Path.cwd(), "--literal-pathspecs", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", str(folder))
+    except GitError:
+        return sorted(p for p in folder.rglob("*") if p.is_file())
+    return sorted({Path(p) for p in listed.split("\0") if p and Path(p).is_file()})
+
+
 def changed_paths(root: Path, old: str, new: str) -> list[str]:
     return [p for p in git(root, "diff", "--name-only", "--no-renames", "-z", old, new).split("\0") if p]
 
 
-def patch_digest(root: Path, base: str, head: str) -> tuple[str, list[str]]:
-    """(digest, files) of the code changed since the merge base.
+def patch_digest(root: Path, base: str, head: str, tree: str | None = None) -> tuple[str, list[str]]:
+    """(digest, files) of the code changed since the merge base; `tree` stands in for uncommitted work on `head`.
 
     Line numbers are left out, so merging the base branch in keeps the digest unless the change moved.
     """
     fork = git(root, "merge-base", base, head)
+    head = tree or head
     files = sorted(p for p in changed_paths(root, fork, head) if is_code(p))
     if not files:
         return "", []
@@ -126,7 +139,7 @@ def _record_path(root: Path, name: str) -> Path:
     return root / git(root, "rev-parse", "--git-path", f"harness/{name}.json")
 
 
-def _read(root: Path, name: str) -> dict:
+def read_record(root: Path, name: str) -> dict:
     try:
         data = json.loads(_record_path(root, name).read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -134,30 +147,30 @@ def _read(root: Path, name: str) -> dict:
     return data if isinstance(data, dict) else {}
 
 
-def _write(root: Path, name: str, data: dict) -> None:
+def write_record(root: Path, name: str, data: dict) -> None:
     path = _record_path(root, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data) + "\n", encoding="utf-8")
 
 
 def record_pass(root: Path, tree: str, level: str) -> None:
-    passed = _read(root, "gate")
+    passed = read_record(root, "gate")
     passed[level] = tree
     if level == "full":
         passed["fast"] = tree
-    _write(root, "gate", passed)
+    write_record(root, "gate", passed)
 
 
 def passed_tree(root: Path, level: str) -> str:
-    return str(_read(root, "gate").get(level, ""))
+    return str(read_record(root, "gate").get(level, ""))
 
 
 def start_session(root: Path, session_id: str) -> None:
     """Remember where a session began. Resuming or compacting keeps the original starting point."""
-    sessions = _read(root, "sessions")
+    sessions = read_record(root, "sessions")
     if session_id and session_id not in sessions:
         sessions[session_id] = worktree_tree(root)
-        _write(root, "sessions", dict(list(sessions.items())[-50:]))
+        write_record(root, "sessions", dict(list(sessions.items())[-50:]))
 
 
 def _fallback_start(root: Path) -> str:
@@ -170,10 +183,14 @@ def _fallback_start(root: Path) -> str:
     return git(root, "hash-object", "-t", "tree", os.devnull)
 
 
+def session_start(root: Path, session_id: str) -> str:
+    return read_record(root, "sessions").get(session_id) or _fallback_start(root)
+
+
 def unverified_files(root: Path, session_id: str) -> list[str]:
     """Code that differs both from the last passing gate and from the start of this session."""
     now = worktree_tree(root)
-    since_start = changed_paths(root, _read(root, "sessions").get(session_id) or _fallback_start(root), now)
+    since_start = changed_paths(root, session_start(root, session_id), now)
     passed = passed_tree(root, "fast")
     try:
         since_pass = changed_paths(root, passed, now) if passed else since_start

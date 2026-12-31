@@ -447,7 +447,7 @@ def test_test_change_audit() -> None:
 
 
 def test_live_gates() -> None:
-    for name in ("selftest_live_hooks.py", "selftest_live_gates.py"):
+    for name in ("selftest_live_hooks.py", "selftest_live_gates.py", "selftest_session_change.py"):
         res = _run([sys.executable, str(ROOT / "harness" / "checks" / name)])
         assert res.returncode == 0, f"{name} failed:\n{res.stdout}\n{res.stderr}"
 
@@ -456,7 +456,7 @@ def test_danger_guard() -> None:
     res = _run(["node", str(ROOT / "harness" / "guards" / "danger_guard.selftest.mjs")])
     assert res.returncode == 0, f"Danger guard self-test failed:\n{res.stdout}\n{res.stderr}"
     settings = json.loads((ROOT / ".claude" / "settings.json").read_text(encoding="utf-8"))
-    (entry,) = settings["hooks"]["PreToolUse"]
+    (entry,) = [e for e in settings["hooks"]["PreToolUse"] if "danger_guard.mjs" in json.dumps(e)]
     assert set(entry["matcher"].split("|")) >= {"Bash", "PowerShell", "Read", "Edit", "Write", "Grep"}
     script = entry["hooks"][0]["args"][0].replace("${CLAUDE_PROJECT_DIR}", str(ROOT))
     assert Path(script).is_file(), f"PreToolUse points at a missing guard: {script}"
