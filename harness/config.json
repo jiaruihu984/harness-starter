@@ -46,6 +46,8 @@
   "diff_discipline": {
     "min_prod_lines_for_test": 20,
     "strict_min_prod_lines_for_test": 5,
+    "medium_files": 4,
+    "medium_lines": 100,
     "warn_max_files": 15,
     "warn_max_lines": 600,
     "strict_max_files": 20,

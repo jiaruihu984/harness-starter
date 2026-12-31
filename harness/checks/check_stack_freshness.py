@@ -23,6 +23,8 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
+from gate_state import files_under
+
 ALLOW_RE = re.compile(
     r"#\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$"
 )
@@ -105,9 +107,7 @@ def check_manifest_dir(scan_root: Path, repo_root: Path, cfg: dict) -> list[Viol
     obs_py = {k.lower(): v for k, v in cfg.get("obsolete_py_packages", DEFAULT_OBSOLETE_PY_PACKAGES).items()}
     obs_cfg = cfg.get("obsolete_config_files", DEFAULT_OBSOLETE_CONFIG_FILES)
 
-    for p in sorted(scan_root.rglob("*")):
-        if not p.is_file():
-            continue
+    for p in files_under(scan_root):
         rel = _norm(p, repo_root)
         if _matches_any(rel, ignore):
             continue
@@ -254,8 +254,8 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file() and p.suffix == ".py":
             py_files.append(p)
         elif p.is_dir():
-            for f in sorted(p.rglob("*.py")):
-                if not _matches_any(_norm(f, repo_root), ignore):
+            for f in files_under(p):
+                if f.suffix == ".py" and not _matches_any(_norm(f, repo_root), ignore):
                     py_files.append(f)
 
     violations.extend(check_python_obsolete_imports(py_files, repo_root, stack_cfg))

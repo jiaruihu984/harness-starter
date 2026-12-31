@@ -63,7 +63,7 @@ LLM training data lags reality. Never blindly default to outdated frameworks, AP
 Use subagents deliberately to improve quality and protect context—never recklessly:
 1. **When to spawn subagents**:
    - **Read-only bulk exploration** (tracing large subsystems, reading logs/docs across many files) → keeps the main context clean (*Guard the Context Window*).
-   - **Independent verification & review** (`/verify-change`, `/no-comments`, adversarial testing) → **Author ≠ Verifier**; never grade your own edits in the same biased context when a fresh subagent is available.
+   - **Independent verification & review** (`/verify-change`, `/no-comments`, adversarial testing) → **Author ≠ Verifier**; never grade your own edits in the same biased context when a fresh subagent is available. **The owner has approved this subagent in advance**; if your session still forbids it, ask instead of skipping it.
    - **Parallel independent slices (`/swarm`)** or **competing high-stakes designs (`/arena`)**.
    - **Do NOT spawn subagents** for trivial 1–2 file lookups or tiny direct edits.
 2. **Physical Isolation Before Parallelism** (*Separate Before Serializing Shared State*):

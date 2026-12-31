@@ -29,6 +29,8 @@ import sys
 from dataclasses import dataclass
 from pathlib import Path
 
+from gate_state import files_under
+
 ALLOW_RE = re.compile(
     r"(?:#|//)\s*harness-allow:\s*([A-Z0-9-]+)(?:\s+until:(\d{4}-\d{2}-\d{2}))?(?:\s+--\s+(.+))?$"
 )
@@ -489,8 +491,8 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file() and p.suffix in (PY_EXTS | TS_EXTS):
             files.append(p)
         elif p.is_dir():
-            for f in sorted(p.rglob("*")):
-                if f.is_file() and f.suffix in (PY_EXTS | TS_EXTS):
+            for f in files_under(p):
+                if f.suffix in (PY_EXTS | TS_EXTS):
                     rel = _norm(f, repo_root)
                     if not _matches_any(rel, ignore):
                         files.append(f)

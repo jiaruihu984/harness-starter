@@ -447,7 +447,7 @@ def test_test_change_audit() -> None:
 
 
 def test_live_gates() -> None:
-    for name in ("selftest_live_hooks.py", "selftest_live_gates.py"):
+    for name in ("selftest_live_hooks.py", "selftest_live_gates.py", "selftest_session_change.py"):
         res = _run([sys.executable, str(ROOT / "harness" / "checks" / name)])
         assert res.returncode == 0, f"{name} failed:\n{res.stdout}\n{res.stderr}"
 
